@@ -1,6 +1,6 @@
 # Install Stay Clean on Android
 
-Needs **Android 8.0 (API 26) or newer**. About 1 MB. Takes two minutes.
+Ensure that your device supports **Android 8.0 (API 26) or newer**. Package size is <1MB, so it sits light.
 
 ## 1. Download
 
@@ -10,7 +10,7 @@ Prefer to check it first? The SHA-256 of the file is listed in [`dist/SHA256SUMS
 
 ## 2. Allow the install
 
-Android blocks installs from outside the Play Store until you allow them for the app you downloaded with (Chrome, Files, etc.).
+Android blocks installs from outside the Play Store until you allow them for the app you downloaded with (Chrome, Files, etc.). Manually **disable** play protect by going to play store, settings, play protect —> turn off play protect.
 
 - Tap the downloaded file → if asked, **Settings → Allow from this source** → go back → **Install**.
 
