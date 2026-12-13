@@ -629,6 +629,176 @@ footer a:hover{color:#fff}
 #chaidlg .cphone{display:none}
 @media (hover:none) and (pointer:coarse),(max-width:760px){#chaidlg .cq,#chaidlg .cdesk{display:none}#chaidlg .cphone{display:inline-flex}}
 </style>
+<style id="glass">
+/* ============================================================
+   Glass: the app's look on the web. A near-black room, two slow
+   lights, hairline rails, and panes with a lit rim.
+   ============================================================ */
+:root{
+  --bg:#08090a;--fg:#f4f5f6;--mut:#9a9ea6;--dim:#777d87;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.16);
+  --card:transparent;--amber:#e8a15a;--ok:#e8a15a;--ease:cubic-bezier(.32,.72,0,1);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.026));
+  --rim:linear-gradient(158deg,rgba(255,255,255,.4) 0%,rgba(255,255,255,.07) 30%,rgba(255,255,255,.04) 70%,rgba(255,255,255,.22) 100%);
+  --solid:linear-gradient(180deg,#fff,#d9dce1);
+}
+::selection{background:var(--amber);color:#0b0c0e}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+
+/* the room */
+body::before{content:"";position:fixed;inset:-18%;z-index:-1;pointer-events:none;background:
+  radial-gradient(34% 30% at 80% 22%,rgba(232,161,90,.16),transparent 70%),
+  radial-gradient(38% 36% at 18% 72%,rgba(90,125,184,.15),transparent 70%);
+  animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(-7%,5%,0)}}
+
+/* rails: the ring on each side travels down as you read */
+#sp{position:fixed;inset:0;width:auto;height:auto;background:none;opacity:1;transform:none;z-index:1;pointer-events:none}
+#sp i{position:absolute;top:0;bottom:0;left:14px;width:1px;background:var(--line)}
+#sp i+i{left:auto;right:14px}
+#sp i::after{content:"";position:absolute;left:-4px;top:calc(84px + var(--p,0) * (100vh - 128px));width:7px;height:7px;border-radius:50%;border:1px solid rgba(255,255,255,.4);background:var(--bg)}
+@media (max-width:760px){#sp i{left:9px}#sp i+i{right:9px}}
+
+/* the lit rim, shared by every pane */
+.btn.g,.pill,.card,.item,.item.done,.stopcard,.poolread,.pool,.nl,.note,.final,.faq,.orows,.nav,.scenes,.ychips,.days,.sign,.hash,.mini>div,.eff>div,.readout,dialog#ideadlg,dialog#chaidlg{border-color:transparent}
+.btn.g,.pill,.poolread,.note,.faq,.orows,.nav,.scenes,.ychips,.days,.hash,.mini>div,.eff>div,.readout,.nl{position:relative}
+.btn.g::after,.pill::after,.card::after,.item::after,.item.done::after,.stopcard::after,.poolread::after,.pool::after,.nl::after,.note::after,.final::after,.faq::after,.orows::after,.nav::after,.scenes::after,.ychips::after,.days::after,.sign::after,.hash::after,.mini>div::after,.eff>div::after,.readout::after,dialog#ideadlg::after,dialog#chaidlg::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--rim);pointer-events:none;box-shadow:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude}
+
+/* floating nav */
+nav{top:8px;background:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+.nav{height:56px;padding:0 10px 0 18px;border-radius:999px;background:var(--glass),rgba(8,9,10,.5);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);box-shadow:0 12px 36px rgba(0,0,0,.35)}
+.links{position:relative;gap:2px}
+.links a{position:relative;z-index:1;border-radius:999px;padding:7px 13px}
+.links a:hover{background:none}
+.links .lens{border-radius:999px}
+
+/* buttons: a bright lens for the one thing we hope you do, glass for the rest */
+.btn{transition:transform .32s var(--ease),filter .2s,box-shadow .3s}
+.btn:active{transform:scale(.965)}
+.btn.p{background:var(--solid);color:#0b0c0e;box-shadow:inset 0 1px 0 #fff,0 10px 26px rgba(0,0,0,.35)}
+.btn.p:hover{background:var(--solid);filter:brightness(1.04);box-shadow:inset 0 1px 0 #fff,0 0 0 6px rgba(255,255,255,.08)}
+.btn.g,.pill{background:var(--glass)}
+.btn.g{border:0}
+.btn.g:hover{background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.05))}
+.pill{border:0;padding:7px 15px 7px 9px}
+.pill b{background:var(--solid);color:#0b0c0e}
+
+/* type, as the app speaks */
+h1{background:none;color:var(--fg)}
+.eyebrow{font-size:12px;letter-spacing:.2em;color:var(--dim)}
+.eyebrow::before{display:none}
+hr.sep{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--line2),transparent)}
+.hero::before{display:none}
+
+/* panes */
+.card,.item,.stopcard,.poolread,.nl,.note,.faq,.orows{background:var(--glass)}
+.card{border-radius:32px}
+.card::before{z-index:-1}
+.card:hover{transform:none;border-color:transparent}
+.item{border-radius:20px}
+.item:hover,.stop.in .stopcard:hover{border-color:transparent;background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.035))}
+.item:hover{transform:translateY(-2px)}
+.item.done b{padding-right:18px}
+.item.done::before{content:"✓";position:absolute;right:16px;top:13px;color:var(--amber);font-weight:800}
+.stopcard{border-radius:24px}
+.note{border-radius:22px}
+.nl{border-radius:22px}
+.nl:hover{background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.035));border-color:transparent}
+.eff>div,.mini>div,.readout{border-radius:20px;background:rgba(255,255,255,.035)}
+.hash{border-style:solid;border-radius:18px;background:rgba(255,255,255,.035)}
+
+/* research rows and questions sit in one pane each */
+.orows{border-top:0;border-radius:32px;padding:4px 22px}
+.orow:last-child{border-bottom:0}
+.orow::before{border-radius:18px}
+.o-num,.o-in>div:first-child{display:none}
+.o-top{grid-template-columns:1.1fr 1.15fr 110px}
+.o-in{grid-template-columns:1.25fr 1fr}
+.faq{border-radius:32px;padding:2px 28px}
+.q:first-child{border-top:0}
+.q:last-child{border-bottom:0}
+@media (max-width:980px){
+  .orows{padding:2px 18px;border-radius:26px}
+  .o-top{grid-template-columns:1fr auto}
+  .o-stat{grid-column:1 / 3}
+  .o-in{grid-template-columns:1fr}
+  .faq{padding:2px 20px;border-radius:26px}
+}
+
+/* segmented choices, with a lens that flows to the one you pick */
+.lens{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:0;opacity:0;
+  background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.06));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(255,255,255,.14),0 6px 18px rgba(0,0,0,.28);
+  transition:transform .55s var(--ease),width .55s var(--ease),height .55s var(--ease),opacity .25s}
+.scenes{gap:2px;padding:5px;border-radius:26px;background:var(--glass)}
+.scenes .lens{border-radius:21px}
+.sc-b,.sc-b.act{border:0;border-radius:21px;background:none;z-index:1}
+.sc-b:hover{border:0;background:none;transform:none}
+.sc-b:active{transform:scale(.965)}
+.sc-b{padding:10px 10px 12px}
+.sc-b strong{font-size:12.5px;white-space:nowrap}
+.sc-b i{left:12px;bottom:4px;border-radius:2px;background:var(--amber)}
+.sc-b.act i{animation-name:fillin}
+@keyframes fillin{to{width:calc(100% - 24px)}}
+.ychips,.days{display:inline-flex;flex-wrap:wrap;gap:2px;padding:4px;border-radius:24px;background:var(--glass)}
+.yctl .ychips{margin-bottom:0}
+.days{margin:22px 0 18px}
+.ychips .lens,.days .lens{border-radius:999px;background:var(--solid);box-shadow:inset 0 1px 0 #fff,0 6px 16px rgba(0,0,0,.35)}
+.dchip,.dchip:hover,.dchip.on{position:relative;z-index:1;border:0;background:none;transition:color .3s}
+.dchip:hover{color:#fff}
+.dchip.on,.dchip.on:hover{color:#0b0c0e}
+html:not(.lensed) .dchip.on{background:var(--solid)}
+@media (max-width:520px){.dchip{padding:7px 12px}.setonce{padding:24px}}
+
+/* switches: amber, like the app */
+.tog{background:rgba(255,255,255,.14)}
+.tog.on,.nl.on .tog{background:var(--amber)}
+.tog.on::after,.nl.on .tog::after{background:#fff}
+
+/* strip, road, ideas */
+.marq{background:none}
+.mq em{color:var(--dim)}
+.mq span::after{background:none;border:1.5px solid var(--amber);box-shadow:none;width:10px;height:10px}
+.r-edge{stroke:rgba(255,255,255,.13)}
+.r-asph{stroke:#0e1012}
+.car-ring{fill:rgba(232,161,90,.18);stroke:rgba(232,161,90,.7)}
+.compat span.y{border-color:rgba(232,161,90,.45)}
+.nights i{background:rgba(255,255,255,.075)}
+.nights i.lit{background:#d9dce1}
+.nights i.first{background:var(--amber)}
+.sign{border-radius:18px;background:rgba(19,21,24,.92)}
+.pin{background:#111316;border-color:rgba(255,255,255,.2)}
+.pool{border-radius:36px;background:var(--glass)}
+.pool::after{border-radius:inherit}
+.bub .bi{border:0;background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.19),rgba(255,255,255,.045) 44%,rgba(255,255,255,.022) 72%);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.38),inset 0 -8px 16px rgba(255,255,255,.05),inset 0 0 0 1px rgba(255,255,255,.07)}
+.bub:hover .bi,.bub.sel .bi,.bub:focus-visible .bi{background:radial-gradient(circle at 30% 22%,rgba(255,255,255,.3),rgba(255,255,255,.09) 46%,rgba(255,255,255,.05) 72%);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.22),0 0 34px rgba(232,161,90,.22)}
+
+/* final card, dialogs, intro */
+.final{border:0;border-radius:40px;background:radial-gradient(60% 90% at 82% 0%,rgba(232,161,90,.2),transparent 70%),radial-gradient(60% 90% at 8% 100%,rgba(90,125,184,.18),transparent 70%),var(--glass)}
+dialog#ideadlg,dialog#chaidlg{border:0;border-radius:34px;background:var(--glass),rgba(12,13,15,.8);-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%)}
+#ideatxt{border-radius:22px;background:rgba(0,0,0,.35)}
+#intro{background:radial-gradient(45% 45% at 85% 15%,rgba(232,161,90,.16),transparent 70%),radial-gradient(50% 50% at 8% 80%,rgba(90,125,184,.14),transparent 70%),var(--bg)}
+
+/* the phone, and the app inside it */
+.phone{padding:9px;background:linear-gradient(155deg,rgba(255,255,255,.34),rgba(255,255,255,.07) 28%,rgba(255,255,255,.04) 72%,rgba(255,255,255,.22)),#0d0e10;box-shadow:0 40px 90px -24px rgba(232,161,90,.2),0 30px 60px rgba(0,0,0,.7)}
+.sett{padding:46px 14px 14px;background:radial-gradient(90% 46% at 96% 10%,rgba(232,161,90,.2),transparent 70%),radial-gradient(90% 50% at 0% 82%,rgba(90,125,184,.17),transparent 70%),var(--bg)}
+.s-brand{display:flex;align-items:center;gap:7px;font-size:9px;font-weight:600;letter-spacing:.3em}
+.s-brand i{width:11px;height:11px;border-radius:50%;border:1.6px solid #fff}
+.s-hi{margin:18px 2px 14px;font-size:20px;font-weight:600;line-height:1.28}
+.s-hi span{display:block;font-weight:300;color:var(--mut)}
+.s-secl{margin:14px 6px 6px;font-size:8.5px;font-weight:600;letter-spacing:.2em;color:var(--dim)}
+.s-card{border-radius:22px;padding:0 13px;background:var(--glass);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.06)}
+.s-card .row{padding:12px 0;border-top-color:rgba(255,255,255,.07)}
+.s-card .row:first-child{border-top:0}
+.s-card em{font-style:normal;font-size:10.5px;font-weight:600;white-space:nowrap}
+.timer{background:rgba(20,22,25,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-color:rgba(255,255,255,.18)}
+
+@media (prefers-reduced-motion:reduce){body::before{animation:none}.lens{transition:none}}
+</style>
 </head>
 <body>
 <div id="intro" aria-hidden="true">
@@ -640,7 +810,7 @@ footer a:hover{color:#fff}
   </div>
   <div class="in-bot"><span id="inS"></span><div class="in-bar"><i id="inB"></i></div></div>
 </div>
-<div id="sp" aria-hidden="true"></div>
+<div id="sp" aria-hidden="true"><i></i><i></i></div>
 <div id="cur" aria-hidden="true"></div>
 
 
@@ -774,13 +944,13 @@ footer a:hover{color:#fff}
     <div class="card setonce rv">
       <div class="cap">The biggest win</div>
       <h3>Nothing to do after day one.</h3>
-      <p style="color:var(--mut);font-size:17px;max-width:30em">No session to start. No streak to protect. No daily tap. Do the six setup rows once, and every night after that is handled.</p>
+      <p style="color:var(--mut);font-size:17px;max-width:30em">No session to start. No streak to protect. No daily tap. Turn on the six protection switches once, and every night after that is handled.</p>
       <div class="days" id="days" role="tablist" aria-label="Pick a day">
         <button class="dchip on" data-n="1">Day 1</button><button class="dchip" data-n="7">Week 1</button><button class="dchip" data-n="30">Month 1</button><button class="dchip" data-n="365">Year 1</button>
       </div>
       <div class="nights" id="nights" aria-hidden="true"></div>
       <div class="eff">
-        <div><small>What you do</small><b id="effdo">6 rows</b><span id="effdos">One time, about 2 minutes</span></div>
+        <div><small>What you do</small><b id="effdo">6 switches</b><span id="effdos">One time, about 2 minutes</span></div>
         <div><small>Nights protected</small><b id="effn">1</b><span>Without you lifting a finger</span></div>
       </div>
       <div class="keep"><span>Private, no account</span><span>Open and free</span><span>Kind, never preachy</span><span>Light on battery</span></div>
@@ -876,7 +1046,7 @@ footer a:hover{color:#fff}
         <li><div><b>Download the APK</b><small>Open the latest release on your phone and tap stay-clean-v1.9.5.apk.</small></div></li>
         <li><div><b>Allow the install</b><small>If Android asks, let your browser install unknown apps.</small></div></li>
         <li><div><b>Choose “Install anyway”</b><small>Play Protect may warn because the app is new and uses Accessibility. Tap More details, then Install anyway.</small></div></li>
-        <li><div><b>Finish the six setup rows</b><small>Do them top to bottom and do Guard last. If Guard is greyed out: Settings, Apps, Stay Clean, ⋮, Allow restricted settings.</small></div></li>
+        <li><div><b>Turn on the six protection switches</b><small>Do them top to bottom and do Guard last. If Guard is greyed out: Settings, Apps, Stay Clean, ⋮, Allow restricted settings.</small></div></li>
       </ol>
     </div>
     <div class="card rv" style="--d:.08s;display:flex;flex-direction:column;align-items:flex-start">
@@ -1036,6 +1206,7 @@ const appHTML=(kind)=>kind==='food'
  :feedHTML();
 const coverHTML=(silent)=>`<div class="view cover${silent?' silent':''}"><div class="ring"></div><div class="ttl">STAY CLEAN</div><div class="line"></div></div>`;
 
+const settHTML=id=>`<div class="view sett"><div class="s-brand"><i></i>STAY CLEAN</div><div class="s-hi">I’m proud of you.<span>Keep rising.</span></div><div class="s-secl">TONIGHT</div><div class="s-card"><div class="row"><div><b>Night lock</b><small>Instagram and X, until morning</small></div><span class="tog" id="${id}"></span></div><div class="row"><div><b>Instagram time</b><small>5 minutes in every 30</small></div><em>Change</em></div></div><div class="s-secl">FOOD</div><div class="s-card"><div class="row"><div><b>Weekly orders</b><small>One more needs a reason</small></div><em>3 a week</em></div><div class="row"><div><b>Night kitchen</b><small>Closed 12 to 5 am</small></div><em>Always</em></div></div></div>`;
 let token=0;
 const sleep=(ms,my)=>new Promise((res,rej)=>setTimeout(()=>my===token?res():rej(),ms));
 const set=(h)=>{screen.innerHTML=h};
@@ -1060,7 +1231,7 @@ const SCENES={
     await goHome(my,c);await sleep(1200,my);}},
  night:{t:'Night lock',d:'Switch it on once. From 11 pm, Instagram and X rest until morning.',dur:11,
   async run(my){clk.textContent='10:58 PM';
-    set(`<div class="view sett"><h3>STAY CLEAN</h3><p>Swiggy and Zomato stay closed<br>from 12 am to 5 am IST.</p><div class="row" style="margin-top:22px"><div><b>Night lock</b><small>Instagram and X, 11 pm to 5 am</small></div><span class="tog" id="tg"></span></div><div class="row"><div><b>Instagram limit</b><small>5 minutes in every 30</small></div><small style="color:#777">Always</small></div><div class="secl">SETUP</div><div class="step"><span>1</span>Notifications<em>On</em></div><div class="step"><span>2</span>Cover screen<em>On</em></div><div class="step"><span>3</span>Backup guard<em>On</em></div><div class="step"><span>4</span>Lock uninstall<em>On</em></div><div class="step"><span>5</span>Stay alive<em>On</em></div><div class="step"><span>6</span>Guard<em>On</em></div></div>`);
+    set(settHTML('tg'));
     await sleep(1100,my);$('#tg',screen).classList.add('on');await sleep(1400,my);
     set(homeHTML());clk.textContent='11:02 PM';await sleep(900,my);
     await tapOn(my,'.tile[data-k="soc"]');const a=add(appHTML('social'));a.style.setProperty('--ox',screen.style.getPropertyValue('--ox'));a.style.setProperty('--oy',screen.style.getPropertyValue('--oy'));
@@ -1119,7 +1290,7 @@ async function ntap(my,sel){
 const ncover=(line,silent)=>{const c=nadd(coverHTML(silent));$('.line',c).textContent=line||'';void c.offsetWidth;c.classList.add('on');return c};
 async function nhome(my,c){$$('.app,.sett,.browser,.timer,.home',ns).forEach(n=>n.remove());c.insertAdjacentHTML('beforebegin',homeHTML());c.classList.remove('on');await nsl(450,my)}
 const CH=[
- async my=>{nset(`<div class="view sett"><h3>STAY CLEAN</h3><p>Swiggy and Zomato stay closed<br>from 12 am to 5 am IST.</p><div class="row" style="margin-top:22px"><div><b>Night lock</b><small>Instagram and X, 11 pm to 5 am</small></div><span class="tog" id="ntg"></span></div><div class="row"><div><b>Instagram limit</b><small>5 minutes in every 30</small></div><small style="color:#777">Always</small></div><div class="secl">SETUP</div><div class="step"><span>1</span>Notifications<em>On</em></div><div class="step"><span>2</span>Cover screen<em>On</em></div><div class="step"><span>3</span>Backup guard<em>On</em></div><div class="step"><span>4</span>Lock uninstall<em>On</em></div><div class="step"><span>5</span>Stay alive<em>On</em></div><div class="step"><span>6</span>Guard<em>On</em></div></div>`);await nsl(900,my);$('#ntg',ns).classList.add('on');await nsl(2600,my)},
+ async my=>{nset(settHTML('ntg'));await nsl(900,my);$('#ntg',ns).classList.add('on');await nsl(2600,my)},
  async my=>{nset(feedHTML());const rl=$('.reels',ns),cards=$$('.reel',rl);
    for(let i=1;i<=3;i++){await nsl(i===1?900:650,my);rl.style.transform='translateY(-'+(i*100)+'%)';
      if(i===2){await nsl(420,my);const c=cards[i];$('.ht',c).classList.add('on');const bh=$('.bigheart',c);bh.classList.remove('go');void bh.getBoundingClientRect();bh.classList.add('go')}}
@@ -1183,7 +1354,7 @@ $$('.orow').forEach(r=>{
   function show(n){
     sq.forEach((q,i)=>{q.classList.toggle('lit',i<n);q.classList.toggle('first',i===0)});
     $('#effn').textContent=n.toLocaleString('en-US');
-    if(n===1){$('#effdo').textContent='6 rows';$('#effdos').textContent='One time, about 2 minutes'}
+    if(n===1){$('#effdo').textContent='6 switches';$('#effdos').textContent='One time, about 2 minutes'}
     else{$('#effdo').textContent='0 taps';$('#effdos').textContent='Since setup, nothing else to do'}
   }
   $$('#days .dchip').forEach(b=>b.addEventListener('click',()=>{$$('#days .dchip').forEach(x=>x.classList.remove('on'));b.classList.add('on');show(+b.dataset.n)}));
@@ -1453,7 +1624,7 @@ function split(el,grad){
   el.innerHTML=out.join('');
 }
 if(!reduce){
-  const h1=$('h1');if(h1)split(h1,['linear-gradient(180deg,#fff 30%,#8a8a8a)','linear-gradient(180deg,#cfcfcf,#7a7a7a)']);
+  const h1=$('h1');if(h1)split(h1,['linear-gradient(#f4f5f6,#f4f5f6)','linear-gradient(#9a9ea6,#9a9ea6)']);
   $$('.sec-h h2').forEach(h=>{if(!h.querySelector('*:not(br)'))split(h)});
   const wio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('go');wio.unobserve(e.target)}}),{threshold:.35});
   $$('.wsplit').forEach(h=>{
@@ -1500,7 +1671,7 @@ if(sl)sl.addEventListener('input',()=>{const v=+sl.value;const w=v===141?'world'
 if(yd)setMins(141,'world');
 function onScroll(){
   const h=document.documentElement.scrollHeight-innerHeight;
-  if(sp)sp.style.transform='scaleX('+(h>0?scrollY/h:0)+')';
+  if(sp)sp.style.setProperty('--p',h>0?scrollY/h:0);
   if(yt){const r=yt.getBoundingClientRect();const p=Math.max(0,Math.min(1,-r.top/(r.height-innerHeight)));paintYear(p)}
 }
 addEventListener('scroll',onScroll,{passive:true});addEventListener('resize',onScroll);onScroll();
@@ -1536,6 +1707,65 @@ if(!reduce&&!touch){
 /* ---------- phone drifts with scroll ---------- */
 const stage=$('.stage');
 if(stage&&!reduce){addEventListener('scroll',()=>{if(scrollY<1000)stage.style.transform=`translateY(${scrollY*.08}px)`},{passive:true})}
+})();
+</script>
+<script>
+/* Glass behaviour: the flowing selection lens, and real refraction at the rim of the nav. */
+(()=>{
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE='cubic-bezier(.32,.72,0,1)';
+
+function flow(box,selected,hover){
+  if(!box)return;
+  const lens=document.createElement('span');lens.className='lens';lens.setAttribute('aria-hidden','true');box.prepend(lens);
+  let over=null,last=null;
+  function place(){
+    const t=hover?over:box.querySelector(selected);
+    if(!t){lens.style.opacity=0;last=null;return}
+    lens.style.opacity=1;lens.style.width=t.offsetWidth+'px';lens.style.height=t.offsetHeight+'px';
+    lens.style.transform=`translate(${t.offsetLeft}px,${t.offsetTop}px)`;
+    if(last&&t!==last&&!reduce&&lens.animate)lens.animate([{scale:'1 1'},{scale:'1.09 .9',offset:.4},{scale:'1 1'}],{duration:560,easing:EASE});
+    last=t;
+  }
+  if(hover){
+    box.querySelectorAll(selected).forEach(a=>{['pointerenter','focus'].forEach(ev=>a.addEventListener(ev,()=>{over=a;place()}))});
+    ['pointerleave','focusout'].forEach(ev=>box.addEventListener(ev,()=>{over=null;place()}));
+  }else new MutationObserver(place).observe(box,{subtree:true,attributes:true,attributeFilter:['class']});
+  new ResizeObserver(place).observe(box);
+  document.fonts&&document.fonts.ready.then(place);
+  place();
+}
+flow(document.getElementById('scenes'),'.sc-b.act');
+flow(document.getElementById('ychips'),'.dchip.on');
+flow(document.getElementById('days'),'.dchip.on');
+flow(document.querySelector('.links'),'a',true);
+document.documentElement.classList.add('lensed');
+
+/* Refraction needs an SVG filter as a backdrop, which only Chromium draws. Elsewhere the blur stays. */
+const bar=document.querySelector('.nav');
+if(!bar||!navigator.userAgentData)return;
+const NS='http://www.w3.org/2000/svg';
+const svg=document.createElementNS(NS,'svg');svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');svg.style.position='absolute';
+svg.innerHTML='<filter id="navlens" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feImage result="map" preserveAspectRatio="none"/><feDisplacementMap in="SourceGraphic" in2="map" scale="44" xChannelSelector="R" yChannelSelector="G"/></filter>';
+document.body.appendChild(svg);
+const img=svg.querySelector('feImage');
+function shape(){
+  const w=bar.offsetWidth,h=bar.offsetHeight,r=h/2,edge=20;
+  if(!w||!h)return;
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'),d=g.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const px=x+.5,py=y+.5,cx=Math.min(Math.max(px,r),w-r),cy=r;          /* nearest point on the pill's spine */
+    const vx=px-cx,vy=py-cy,len=Math.hypot(vx,vy)||1,depth=r-len;          /* distance in from the rim */
+    const m=depth<edge?Math.pow(1-Math.max(depth,0)/edge,2):0,i=(y*w+x)*4;
+    d.data[i]=128-127*m*vx/len;d.data[i+1]=128-127*m*vy/len;d.data[i+2]=128;d.data[i+3]=255;
+  }
+  g.putImageData(d,0,0);
+  img.setAttribute('width',w);img.setAttribute('height',h);img.setAttribute('href',c.toDataURL());
+  bar.style.backdropFilter='url(#navlens) blur(11px) saturate(170%)';
+}
+shape();
+let t;addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(shape,150)});
 })();
 </script>
 </body>
