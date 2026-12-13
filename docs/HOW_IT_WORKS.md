@@ -14,7 +14,7 @@ Stay Clean is a plain Java app with no third-party libraries. The logic that dec
 | **Adult** | A bundled list of domain fingerprints, host name rules, explicit search words, and page wording (age gates, tube-site menus). |
 | **TabClose / Closer** | Finds the right control in Chrome's UI and closes the tab, in layers. |
 | **UsageMeter** | Instagram's 5-minutes-per-30 counter, saved across restarts. |
-| **Phrases** | Shuffle-bag of 25 food lines and 14 social lines. |
+| **Rise / RiseLines** | The slide-to-rise screen and its paired lines. |
 | **AdminReceiver** | Device Admin, so uninstall needs a deliberate step. |
 
 ## Phases (India Standard Time)
@@ -23,7 +23,7 @@ Stay Clean is a plain Java app with no third-party libraries. The logic that dec
 |---|---|---|
 | ACTIVE | 22:55 – 05:05 | Guard fully awake, watching every event. |
 | TAMPER | 05:05 – 06:00 | Awake only to hold the settings-page lock until 6. |
-| DAY | otherwise | Event filter narrowed to the watched apps; the rest sleeps. |
+| DAY | otherwise | Listens for events and polls only while a watched app is in front. |
 
 Blocks inside ACTIVE:
 

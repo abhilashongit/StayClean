@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="120" viewBox="0 0 640 120" role="img" aria-label="Slide to rise">
+<style>
+.k{animation:k 6s cubic-bezier(.65,0,.2,1) infinite}
+.f{animation:f 6s cubic-bezier(.65,0,.2,1) infinite}
+.a{animation:a 6s ease infinite}
+.b{animation:b 6s ease infinite;opacity:0}
+.r{animation:r 6s ease infinite;opacity:0}
+@keyframes k{0%,12%{transform:translateX(0)}34%{transform:translateX(150px)}44%{transform:translateX(178px)}52%,88%{transform:translateX(440px)}100%{transform:translateX(0)}}
+@keyframes f{0%,12%{width:100px}34%{width:250px}44%{width:278px}52%,88%{width:540px}100%{width:100px}}
+@keyframes a{0%,20%{opacity:1}42%,92%{opacity:0}100%{opacity:1}}
+@keyframes b{0%,52%{opacity:0}62%,86%{opacity:1}94%,100%{opacity:0}}
+@keyframes r{0%,48%{opacity:0}58%,84%{opacity:1}94%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.k,.f,.a,.b,.r{animation:none}}
+text{font-family:Inter,-apple-system,'Segoe UI',Roboto,sans-serif;font-weight:500;font-size:24px}
+</style>
+<defs>
+<linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#E9B45C" stop-opacity="0"/><stop offset="1" stop-color="#E9B45C" stop-opacity=".55"/></linearGradient>
+<radialGradient id="w"><stop offset=".45" stop-color="#fff"/><stop offset="1" stop-color="#E4E5E8"/></radialGradient>
+<clipPath id="c"><rect x="50" y="10" width="540" height="100" rx="50"/></clipPath>
+</defs>
+<rect x="50" y="10" width="540" height="100" rx="50" fill="#1F2023"/>
+<g clip-path="url(#c)"><rect class="f" x="50" y="10" width="100" height="100" rx="50" fill="url(#g)"/></g>
+<text class="a" x="360" y="68" text-anchor="middle" fill="#A8ABB1">Slide to rise</text>
+<text class="b" x="270" y="68" text-anchor="middle" fill="#FFE9C2">There you are.</text>
+<rect class="r" x="51.5" y="11.5" width="537" height="97" rx="48.5" fill="none" stroke="#EDB65A" stroke-width="3"/>
+<g class="k"><circle cx="100" cy="60" r="43" fill="url(#w)"/><path d="M94 46l15 14-15 14" fill="none" stroke="#161719" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>
