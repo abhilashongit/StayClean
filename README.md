@@ -115,7 +115,7 @@ A blocker is a long-term promise, and long-term promises break under weight. So 
 
 - **No analytics, ads, accounts or cloud.** Everything stays on the phone.
 - The one network call is a tiny `HEAD` request to Google or Cloudflare, to read the real time.
-- The Accessibility service reads what is on screen where it guards: app names, browser addresses and pages, Reddit headers, and Swiggy or Zomato screens to count orders. None of it is sent anywhere.
+- The Accessibility service reads what is on screen where it guards: app names, browser addresses and pages, Reddit headers, and Swiggy or Zomato screens, pay taps and order notifications to count orders. None of it is sent anywhere.
 
 Details in **[docs/PRIVACY.md](docs/PRIVACY.md)**.
 
