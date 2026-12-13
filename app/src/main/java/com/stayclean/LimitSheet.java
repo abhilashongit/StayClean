@@ -48,11 +48,7 @@ final class LimitSheet {
 
         sheet = new LinearLayout(c);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(28, 28, 30));
-        float r = Overlay.dp(c, 26);
-        bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        sheet.setBackground(bg);
+        sheet.setBackground(OrderSheet.surface(c));
         sheet.setClickable(true);
         sheet.setPadding(Overlay.dp(c, 22), Overlay.dp(c, 18), Overlay.dp(c, 22), Overlay.dp(c, 30));
 
@@ -79,7 +75,7 @@ final class LimitSheet {
         FrameLayout wheels = new FrameLayout(c);
         View band = new View(c);
         GradientDrawable bb = new GradientDrawable();
-        bb.setColor(Color.rgb(44, 44, 46));
+        bb.setColor(0x14FFFFFF);
         bb.setCornerRadius(Overlay.dp(c, 12));
         band.setBackground(bb);
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Overlay.dp(c, 44), Gravity.CENTER_VERTICAL);

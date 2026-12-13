@@ -7,7 +7,6 @@ import android.app.AppOpsManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -16,19 +15,24 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
-/** Minimal setup screen. Black, Inter, six rows. Do them top to bottom; Guard goes last. */
+/** One quiet screen: how the week looks, what is held tonight, and whether the protection is whole. */
 public class MainActivity extends Activity {
-    private static final int GRAY = Color.rgb(140, 140, 140);
     private LimitSheet limitSheet;
+    private OrderSheet orderSheet;
+    private ScrollView scroller;
+    private int cards;
+    private boolean entered;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Color.BLACK);
-        getWindow().setNavigationBarColor(Color.BLACK);
+        getWindow().setStatusBarColor(Glass.BG);
+        getWindow().setNavigationBarColor(Glass.BG);
         Util.applyPhase(this);
         Util.syncIfStale(this);
     }
@@ -36,198 +40,188 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (limitSheet != null) limitSheet.abort();     // the screen is rebuilt below
+        if (orderSheet != null) orderSheet.abort();
         Notes.armWindDown(this);
         render();
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        OrderGate.ownScreen = true;
+        OrderGate.hide();
+    }
+
+    @Override protected void onStop() {
+        OrderGate.ownScreen = false;
+        super.onStop();
+    }
+
     @Override public void onBackPressed() {
-        if (limitSheet != null && limitSheet.isOpen()) limitSheet.dismiss(); else super.onBackPressed();
+        if (limitSheet != null && limitSheet.isOpen()) limitSheet.dismiss();
+        else if (orderSheet != null && orderSheet.isOpen()) orderSheet.dismiss();
+        else super.onBackPressed();
     }
 
     private void render() {
         final Context c = this;
+        final int y = scroller == null ? 0 : scroller.getScrollY();
+        cards = 0;
         ScrollView sv = new ScrollView(c);
-        sv.setBackgroundColor(Color.BLACK);
+        scroller = sv;
+        sv.setVerticalScrollBarEnabled(false);
+        Glass.furnish(sv);
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        int pad = Overlay.dp(c, 28);
-        col.setPadding(pad, Overlay.dp(c, 64), pad, Overlay.dp(c, 40));
+        int side = Glass.dp(c, 22);
+        col.setPadding(side, Glass.dp(c, 30), side, Glass.dp(c, 44));
         sv.addView(col, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView proud = Overlay.text(c, "I\u2019m proud of you.", R.font.inter_semibold, 21, Color.WHITE, 0.0f);
-        proud.setGravity(Gravity.START);
-        col.addView(proud);
-        TextView rise = Overlay.text(c, "Keep rising.", R.font.inter_light, 21, GRAY, 0.0f);
-        rise.setGravity(Gravity.START);
-        col.addView(rise);
+        header(col);
+        hero(col);
 
-        TextView title = Overlay.text(c, "STAY CLEAN", R.font.inter_semibold, 28, Color.WHITE, 0.30f);
-        title.setGravity(Gravity.START);
-        ((LinearLayout.LayoutParams) title.getLayoutParams()).topMargin = Overlay.dp(c, 40);
-        col.addView(title);
+        section(col, "TONIGHT");
+        LinearLayout tonight = card(col);
+        toggleRow(tonight);
+        divide(tonight);
+        limitRow(tonight, Social.Svc.IG);
+        divide(tonight);
+        limitRow(tonight, Social.Svc.X);
+        divide(tonight);
+        emergency(tonight);
 
-        TextView sub = Overlay.text(c, "Swiggy and Zomato stay closed\nfrom 12 am to 5 am IST.", R.font.inter_light, 15, GRAY, 0.02f);
-        sub.setGravity(Gravity.START);
-        ((LinearLayout.LayoutParams) sub.getLayoutParams()).topMargin = Overlay.dp(c, 12);
-        col.addView(sub);
+        section(col, "FOOD");
+        food(card(col));
 
-        boolean locked = Util.blockedNow(c);
-        TextView state = Overlay.text(c, locked ? "Locked now" : "Open now", R.font.inter_medium, 13, locked ? Color.WHITE : GRAY, 0.08f);
-        state.setGravity(Gravity.START);
-        ((LinearLayout.LayoutParams) state.getLayoutParams()).topMargin = Overlay.dp(c, 28);
-        ((LinearLayout.LayoutParams) state.getLayoutParams()).bottomMargin = Overlay.dp(c, 12);
-        col.addView(state);
+        section(col, "PROTECTION");
+        protection(col);
 
-        toggleRow(col);
-        bankRow(col);
-        limitRow(col, Social.Svc.IG);
-        limitRow(col, Social.Svc.X);
-        emergencyRow(col);
-        TextView setup = Overlay.text(c, "SETUP", R.font.inter_medium, 11, GRAY, 0.2f);
-        setup.setGravity(Gravity.START);
-        ((LinearLayout.LayoutParams) setup.getLayoutParams()).topMargin = Overlay.dp(c, 28);
-        col.addView(setup);
-
-        // Order matters: the lock-in of this app's settings pages starts once Guard is on.
-        if (Build.VERSION.SDK_INT >= 33) {
-            row(col, "1", "Notifications", "Keeps the guard visible and alive",
-                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == 0,
-                    new Runnable() { public void run() { requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1); } });
-        }
-        row(col, "2", "Cover screen", "Display over other apps",
-                Settings.canDrawOverlays(c),
-                new Runnable() { public void run() { open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } });
-        row(col, "3", "Backup guard", "Usage access, takes over if Guard stops",
-                hasUsage(),
-                new Runnable() { public void run() { open(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } });
-        final DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
-        final ComponentName admin = new ComponentName(c, AdminReceiver.class);
-        row(col, "4", "Lock uninstall", "Device admin, uninstall needs it removed first",
-                dpm.isAdminActive(admin),
-                new Runnable() { public void run() {
-                    open(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
-                            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
-                            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Stay Clean from being uninstalled on a whim."));
-                } });
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        row(col, "5", "Stay alive", "Battery: unrestricted",
-                pm.isIgnoringBatteryOptimizations(getPackageName()),
-                new Runnable() { public void run() { open(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); } });
-        boolean acc = Util.accessibilityEnabled(c);
-        row(col, "6", "Guard", "Accessibility, closes the apps instantly",
-                acc,
-                new Runnable() { public void run() { open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } });
-
-        if (!acc && Build.VERSION.SDK_INT >= 33) {
-            TextView hint = Overlay.text(c, "If Guard is greyed out: Settings, Apps, Stay Clean, three dots, Allow restricted settings.",
-                    R.font.inter_light, 12, GRAY, 0.02f);
-            hint.setGravity(Gravity.START);
-            ((LinearLayout.LayoutParams) hint.getLayoutParams()).topMargin = Overlay.dp(c, 20);
-            col.addView(hint);
-        }
-        TextView foot = Overlay.text(c, "Awake 10:55 pm to 5:05 am. Asleep the rest of the day.\nFrom 11 pm to 6 am, this app's settings pages stay shut. Updates install any time.",
-                R.font.inter_light, 12, GRAY, 0.02f);
-        foot.setGravity(Gravity.START);
-        ((LinearLayout.LayoutParams) foot.getLayoutParams()).topMargin = Overlay.dp(c, 16);
-        col.addView(foot);
-
-        TextView chai = Overlay.text(c, "Buy me a chai \u00b7 \u20b910", R.font.inter_light, 12, Color.rgb(110, 110, 110), 0.02f);
-        chai.setGravity(Gravity.START);
-        chai.setPadding(0, Overlay.dp(c, 10), Overlay.dp(c, 16), Overlay.dp(c, 10));
-        ((LinearLayout.LayoutParams) chai.getLayoutParams()).topMargin = Overlay.dp(c, 14);
-        chai.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { supportChai(); } });
-        col.addView(chai);
-
-        TextView diag = Overlay.text(c, diagText(), R.font.inter_light, 11, Color.rgb(90, 90, 90), 0.02f);
-        diag.setGravity(Gravity.START);
-        ((LinearLayout.LayoutParams) diag.getLayoutParams()).topMargin = Overlay.dp(c, 24);
-        col.addView(diag);
-
+        footer(col);
         setContentView(sv);
+        if (y > 0) sv.post(new Runnable() { @Override public void run() { if (scroller != null) scroller.scrollTo(0, y); } });
+        entered = true;
     }
 
-    private void row(LinearLayout parent, String n, String label, String desc, boolean ok, final Runnable action) {
+    private void header(LinearLayout col) {
+        Context c = this;
+        LinearLayout bar = new LinearLayout(c);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        Glass.Ring mark = new Glass.Ring(c, 2.4f);
+        bar.addView(mark, new LinearLayout.LayoutParams(Glass.dp(c, 18), Glass.dp(c, 18)));
+        TextView name = Glass.text(c, "STAY CLEAN", R.font.inter_semibold, 13, Glass.TEXT);
+        name.setLetterSpacing(0.32f);
+        name.setPadding(Glass.dp(c, 10), 0, 0, 0);
+        bar.addView(name);
+        col.addView(bar, Glass.fill(c, 0));
+        TextView a = Glass.text(c, "I\u2019m proud of you.", R.font.inter_semibold, 29, Glass.TEXT);
+        a.setLayoutParams(Glass.wrap(c, 30));
+        col.addView(a);
+        TextView k = Glass.text(c, "Keep rising.", R.font.inter_light, 29, Glass.MUTED);
+        k.setLayoutParams(Glass.wrap(c, 2));
+        col.addView(k);
+    }
+
+    /** The week at a glance: orders used as an arc of glass, and the state of the guard in words. */
+    private void hero(LinearLayout col) {
+        Context c = this;
+        OrderRules.State s = Orders.state(c);
+        boolean full = s.used >= s.limit;
+        LinearLayout card = card(col);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(Glass.dp(c, 20), Glass.dp(c, 20), Glass.dp(c, 20), Glass.dp(c, 20));
+        ((LinearLayout.LayoutParams) card.getLayoutParams()).topMargin = Glass.dp(c, 26);
+
+        FrameLayout dial = new FrameLayout(c);
+        Glass.Ring ring = new Glass.Ring(c, 7);
+        ring.set(Math.min(1f, s.used / (float) s.limit), full ? Glass.AMBER : Glass.TEXT);
+        dial.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView n = Glass.text(c, s.used + "/" + s.limit, R.font.inter_light, 23, Glass.TEXT);
+        dial.addView(n, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        dial.setContentDescription(s.used + " of " + s.limit + " food orders used this week");
+        card.addView(dial, new LinearLayout.LayoutParams(Glass.dp(c, 96), Glass.dp(c, 96)));
+
+        LinearLayout words = new LinearLayout(c);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(Glass.dp(c, 20), 0, 0, 0);
+        boolean guard = Util.accessibilityEnabled(c);
+        boolean night = Util.blockedNow(c);
+        String state = !guard ? "Needs you" : night ? "Locked for the night" : "On guard";
+        words.addView(Glass.text(c, state, R.font.inter_semibold, 18, guard ? Glass.TEXT : Glass.AMBER));
+        String line = !guard ? "Turn on Guard below to begin."
+                : full ? "Orders are done for the week. Kitchen\u2019s open."
+                : s.used == 0 ? "No food orders yet this week."
+                : (s.limit - s.used) + " food " + (s.limit - s.used == 1 ? "order" : "orders") + " left this week.";
+        TextView l = Glass.text(c, line, R.font.inter_regular, 13, Glass.MUTED);
+        l.setLayoutParams(Glass.wrap(c, 8));
+        words.addView(l);
+        card.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    }
+
+    private void section(LinearLayout col, String title) {
+        TextView t = Glass.text(this, title, R.font.inter_medium, 11, Glass.FAINT);
+        t.setLetterSpacing(0.22f);
+        t.setLayoutParams(Glass.wrap(this, 30));
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = Glass.dp(this, 6);
+        col.addView(t);
+    }
+
+    /** A pane that rises into place the first time the screen opens. */
+    private LinearLayout card(LinearLayout col) {
+        LinearLayout v = Glass.card(this, 12);
+        col.addView(v);
+        if (!entered && Glass.motion()) {
+            v.setAlpha(0f);
+            v.setTranslationY(Glass.dp(this, 18));
+            v.animate().alpha(1f).translationY(0).setStartDelay(60L * cards++).setDuration(520).setInterpolator(Glass.EASE).start();
+        }
+        return v;
+    }
+
+    private void divide(LinearLayout card) { card.addView(Glass.hairline(this)); }
+
+    /** Label and a soft second line on the left, one thing on the right. */
+    private LinearLayout row(LinearLayout parent, String label, String desc, View end) {
         Context c = this;
         LinearLayout r = new LinearLayout(c);
-        r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        int v = Overlay.dp(c, 14);
-        r.setPadding(0, v, 0, v);
-
-        TextView num = Overlay.text(c, n, R.font.inter_light, 13, GRAY, 0f);
-        num.setLayoutParams(new LinearLayout.LayoutParams(Overlay.dp(c, 26), ViewGroup.LayoutParams.WRAP_CONTENT));
-        num.setGravity(Gravity.START);
-        r.addView(num);
-
+        r.setPadding(0, Glass.dp(c, 15), 0, Glass.dp(c, 15));
+        r.setMinimumHeight(Glass.dp(c, 66));
         LinearLayout mid = new LinearLayout(c);
         mid.setOrientation(LinearLayout.VERTICAL);
-        TextView l = Overlay.text(c, label, R.font.inter_medium, 16, Color.WHITE, 0.01f);
-        l.setGravity(Gravity.START);
-        TextView d = Overlay.text(c, desc, R.font.inter_light, 12, GRAY, 0.01f);
-        d.setGravity(Gravity.START);
-        mid.addView(l); mid.addView(d);
+        mid.addView(Glass.text(c, label, R.font.inter_medium, 16, Glass.TEXT));
+        TextView d = Glass.text(c, desc, R.font.inter_regular, 12.5f, Glass.MUTED);
+        d.setLayoutParams(Glass.wrap(c, 5));
+        mid.addView(d);
         r.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView st = Overlay.text(c, ok ? "On" : "Set up", ok ? R.font.inter_semibold : R.font.inter_regular, 13,
-                ok ? Color.WHITE : GRAY, 0.04f);
-        r.addView(st);
-
-        if (!ok) {
-            r.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { action.run(); } });
+        if (end != null) {
+            LinearLayout.LayoutParams p = end.getLayoutParams() instanceof LinearLayout.LayoutParams
+                    ? (LinearLayout.LayoutParams) end.getLayoutParams()
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            p.leftMargin = Glass.dp(c, 14);
+            r.addView(end, p);
         }
         parent.addView(r);
-        View line = new View(c);
-        line.setBackgroundColor(Color.rgb(28, 28, 28));
-        parent.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        return r;
     }
 
-    private long emgArmedUntil;
-
-    /** Emergency access: 5 minutes for the night, Instagram and X together. Two taps to start, on purpose. */
-    private void emergencyRow(LinearLayout parent) {
-        final Context c = this;
-        final boolean on = Emergency.allowsNow(c);
-        final boolean can = Emergency.canStart(c);
-        long left = Emergency.remainingMs(c);
-        boolean night = Util.socialNightNow(c);
-        String desc, right;
-        if (on) { desc = "Running \u00b7 Instagram and X, together"; right = Emergency.clock(left) + " left"; }
-        else if (night && left <= 0) { desc = "Used for tonight. Rest well."; right = "Used"; }
-        else if (night) {
-            boolean armed = android.os.SystemClock.uptimeMillis() < emgArmedUntil;
-            desc = armed ? "Tap again to start. It counts only while open." : Emergency.clock(left) + " for the night, shared";
-            right = armed ? "Confirm" : "Start";
-        } else { desc = "5 minutes during quiet hours, Instagram and X together"; right = "From 11 pm"; }
-        LinearLayout r = baseRow(parent, "Emergency access", desc, right, on || (night && can));
-        r.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (on || !Emergency.canStart(c)) return;
-                if (android.os.SystemClock.uptimeMillis() < emgArmedUntil) {
-                    Emergency.start(c);
-                    emgArmedUntil = 0;
-                    try { v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM); } catch (Throwable ignored) {}
-                } else {
-                    emgArmedUntil = android.os.SystemClock.uptimeMillis() + 4_000;
-                    v.postDelayed(new Runnable() { @Override public void run() { render(); } }, 4_100);
-                }
-                render();
-            }
-        });
+    private TextView value(String s, boolean strong) {
+        return Glass.text(this, s, strong ? R.font.inter_semibold : R.font.inter_regular, 14, strong ? Glass.TEXT : Glass.FAINT);
     }
 
-    /** Bank Pass: step aside automatically when a bank or UPI app opens. On by default. */
-    private void bankRow(LinearLayout parent) {
-        final Context c = this;
-        final boolean on = BankGuard.enabled(c);
-        LinearLayout r = baseRow(parent, "Bank Pass", on ? "Steps aside for bank & UPI apps" : "Off \u2014 banks may block Stay Clean",
-                on ? "On" : "Off", on);
-        r.setOnClickListener(new View.OnClickListener() {
+    private void switchRow(LinearLayout parent, String label, String desc, boolean on, final Runnable flip, final boolean allowed) {
+        final GlassSwitch sw = new GlassSwitch(this, on);
+        sw.setContentDescription(label);
+        LinearLayout r = row(parent, label, desc, sw);
+        View.OnClickListener l = new View.OnClickListener() {
             @Override public void onClick(View v) {
-                BankGuard.setEnabled(c, !on);
-                GuardService.refilter();
-                render();
+                if (!allowed) return;
+                sw.setOn(!sw.isOn(), true);
+                flip.run();
+                sw.postDelayed(new Runnable() { @Override public void run() { render(); } }, 440);
             }
-        });
+        };
+        r.setOnClickListener(l);
+        sw.setOnClickListener(l);
     }
 
     /** Night lock for Instagram + X: switch on any time, off only between 6 am and 11 pm. */
@@ -236,25 +230,19 @@ public class MainActivity extends Activity {
         final boolean on = Util.socialOn(c);
         final boolean canOff = Util.canDisableSocial(c);
         String desc = on && !canOff ? "Instagram and X, held until morning" : "Instagram and X, 11 pm to 5 am";
-        LinearLayout r = baseRow(parent, "Night lock", desc, on ? "On" : "Off", on);
-        r.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (!on) Util.setSocialOn(c, true);
-                else if (Util.canDisableSocial(c)) Util.setSocialOn(c, false);
-                render();
-            }
-        });
+        switchRow(parent, "Night lock", desc, on, new Runnable() { @Override public void run() {
+            if (!on) Util.setSocialOn(c, true); else if (Util.canDisableSocial(c)) Util.setSocialOn(c, false);
+        } }, !on || canOff);
     }
 
-    private void limitRow(LinearLayout col, final Social.Svc svc) {
-        Context c = this;
-        boolean usedToday = Util.socialLimitChangedToday(c, svc);
-        LinearLayout row = baseRow(col, svc.label + " limit", SocialLimit.label(Util.socialLimitMs(c, svc)) + " in every 30",
-                usedToday ? "Changed today" : "Change", !usedToday);
-        row.setOnClickListener(new View.OnClickListener() {
+    private void limitRow(LinearLayout parent, final Social.Svc svc) {
+        boolean usedToday = Util.socialLimitChangedToday(this, svc);
+        LinearLayout r = row(parent, svc.label + " time", SocialLimit.label(Util.socialLimitMs(this, svc)) + " in every 30",
+                value(usedToday ? "Changed today" : "Change", !usedToday));
+        r.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (Util.socialLimitChangedToday(MainActivity.this, svc)) {
-                    android.widget.Toast.makeText(MainActivity.this, "Already changed today. Back tomorrow.", android.widget.Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "Already changed today. Back tomorrow.", Toast.LENGTH_SHORT).show();
                     return;
                 }
                 if (limitSheet == null) limitSheet = new LimitSheet(MainActivity.this, new Runnable() { @Override public void run() { render(); } });
@@ -263,31 +251,127 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void infoRow(LinearLayout parent, String label, String desc, String right) {
-        baseRow(parent, label, desc, right, true);
+    /** Emergency access: 5 minutes for the night, Instagram and X together. A slide to start, on purpose. */
+    private void emergency(LinearLayout parent) {
+        final Context c = this;
+        boolean on = Emergency.allowsNow(c), can = Emergency.canStart(c), night = Util.socialNightNow(c);
+        long left = Emergency.remainingMs(c);
+        String desc;
+        TextView end;
+        if (on) { desc = "Running, for Instagram and X together"; end = value(Emergency.clock(left) + " left", true); }
+        else if (night && left <= 0) { desc = "Used for tonight. Rest well."; end = value("Used", false); }
+        else if (night) { desc = Emergency.clock(left) + " for the night, counted only while open"; end = null; }
+        else { desc = "5 minutes during quiet hours"; end = value("From 11 pm", false); }
+        row(parent, "Emergency access", desc, end);
+        if (!on && night && can && left > 0) {
+            SlideConfirm slide = new SlideConfirm(c, "Slide to start", new Runnable() { @Override public void run() {
+                Emergency.start(c);
+                getWindow().getDecorView().postDelayed(new Runnable() { @Override public void run() { render(); } }, 250);
+            } });
+            LinearLayout.LayoutParams p = Glass.fill(c, 0);
+            p.bottomMargin = Glass.dp(c, 12);
+            parent.addView(slide, p);
+        }
     }
 
-    private LinearLayout baseRow(LinearLayout parent, String label, String desc, String right, boolean strong) {
-        Context c = this;
-        LinearLayout r = new LinearLayout(c);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        int v = Overlay.dp(c, 14);
-        r.setPadding(0, v, 0, v);
-        LinearLayout mid = new LinearLayout(c);
-        mid.setOrientation(LinearLayout.VERTICAL);
-        TextView l = Overlay.text(c, label, R.font.inter_medium, 16, Color.WHITE, 0.01f);
-        l.setGravity(Gravity.START);
-        TextView d = Overlay.text(c, desc, R.font.inter_light, 12, GRAY, 0.01f);
-        d.setGravity(Gravity.START);
-        mid.addView(l); mid.addView(d);
-        r.addView(mid, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(Overlay.text(c, right, strong ? R.font.inter_semibold : R.font.inter_regular, 13, strong ? Color.WHITE : GRAY, 0.04f));
-        parent.addView(r);
-        View line = new View(c);
-        line.setBackgroundColor(Color.rgb(28, 28, 28));
-        parent.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        return r;
+    private void food(LinearLayout parent) {
+        final Context c = this;
+        OrderRules.State s = Orders.state(c);
+        String desc = s.nextLimit > 0 ? s.nextLimit + " a week from Monday"
+                : s.limit >= OrderRules.MAX_LIMIT ? "The most the app allows"
+                : "One more opens with a written reason";
+        LinearLayout r = row(parent, "Weekly orders", desc, value(s.limit + " a week", true));
+        r.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (orderSheet == null) orderSheet = new OrderSheet(MainActivity.this, new Runnable() { @Override public void run() { render(); } });
+                orderSheet.show();
+            }
+        });
+        divide(parent);
+        row(parent, "Night kitchen", "Swiggy and Zomato stay closed 12 to 5 am", value("Always", false));
+    }
+
+    /** Bank Pass plus the six switches Android needs. Order matters: the lock-in starts once Guard is on. */
+    private void protection(LinearLayout col) {
+        final Context c = this;
+        final boolean bank = BankGuard.enabled(c);
+        boolean cover = Settings.canDrawOverlays(c), usage = hasUsage();
+
+        if (bank && (!cover || !usage)) {
+            LinearLayout warn = card(col);
+            TextView w = Glass.text(c, "Turn on Cover screen and Backup guard. Without them the phone stays open after a bank app.",
+                    R.font.inter_medium, 13, Glass.AMBER);
+            w.setPadding(0, Glass.dp(c, 10), 0, Glass.dp(c, 10));
+            warn.addView(w);
+        }
+
+        LinearLayout pass = card(col);
+        switchRow(pass, "Bank Pass", bank ? "Steps aside for banks, then covers browsers at once and the rest in a minute"
+                : "Off, so banks may refuse to open", bank, new Runnable() { @Override public void run() {
+            BankGuard.setEnabled(c, !bank);
+            GuardService.refilter();
+        } }, true);
+
+        LinearLayout setup = card(col);
+        // Order matters: the lock-in of this app's settings pages starts once Guard is on.
+        if (Build.VERSION.SDK_INT >= 33) {
+            step(setup, "Notifications", "Keeps the guard visible and alive",
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == 0,
+                    new Runnable() { public void run() { requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1); } });
+            divide(setup);
+        }
+        step(setup, "Cover screen", "Display over other apps", cover,
+                new Runnable() { public void run() { open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } });
+        divide(setup);
+        step(setup, "Backup guard", "Usage access, takes over if Guard is off", usage,
+                new Runnable() { public void run() { open(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } });
+        divide(setup);
+        final DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
+        final ComponentName admin = new ComponentName(c, AdminReceiver.class);
+        step(setup, "Lock uninstall", "Device admin must be removed first", dpm.isAdminActive(admin),
+                new Runnable() { public void run() {
+                    open(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+                            .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin)
+                            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Stay Clean from being uninstalled on a whim."));
+                } });
+        divide(setup);
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        step(setup, "Stay alive", "Battery: unrestricted", pm.isIgnoringBatteryOptimizations(getPackageName()),
+                new Runnable() { public void run() { open(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); } });
+        divide(setup);
+        boolean acc = Util.accessibilityEnabled(c);
+        step(setup, "Guard", "Accessibility, does the closing and counting", acc,
+                new Runnable() { public void run() { open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } });
+
+        if (!acc && Build.VERSION.SDK_INT >= 33) note(col, "If Guard is greyed out: Settings, Apps, Stay Clean, three dots, Allow restricted settings.");
+    }
+
+    private void step(LinearLayout parent, String label, String desc, boolean ok, final Runnable action) {
+        TextView end;
+        if (ok) end = value("On", false);
+        else {
+            end = Glass.button(this, "Set up", true, action);
+            end.setTextSize(13);
+            end.setMinHeight(Glass.dp(this, 36));
+            end.setPadding(Glass.dp(this, 16), Glass.dp(this, 8), Glass.dp(this, 16), Glass.dp(this, 8));
+        }
+        LinearLayout r = row(parent, label, desc, end);
+        if (!ok) r.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View x) { action.run(); } });
+    }
+
+    private void note(LinearLayout col, String s) {
+        TextView t = Glass.text(this, s, R.font.inter_regular, 12, Glass.FAINT);
+        t.setLayoutParams(Glass.wrap(this, 14));
+        ((LinearLayout.LayoutParams) t.getLayoutParams()).leftMargin = Glass.dp(this, 6);
+        col.addView(t);
+    }
+
+    private void footer(LinearLayout col) {
+        note(col, "From 11 pm to 6 am, this app\u2019s settings pages stay shut. Updates install any time.");
+        TextView chai = Glass.button(this, "Buy me a chai \u00b7 \u20b910", false, new Runnable() { @Override public void run() { supportChai(); } });
+        chai.setTextSize(13);
+        col.addView(chai, Glass.wrap(this, 22));
+        note(col, diagText());
     }
 
     private String diagText() {
@@ -297,6 +381,8 @@ public class MainActivity extends Activity {
         if (Diag.reads == 0 && Diag.misses == 0) s.append("\nBrowser check: no browser seen yet");
         else if (Diag.reads > 0) s.append("\nBrowser check: reading (").append(Diag.reads).append(")");
         else s.append("\nBrowser check: cannot read the address bar (").append(Diag.misses).append(")");
+        if (Diag.foodLooks > 0) s.append("\nFood check: ").append(Diag.foodLooks).append(" looks, ")
+                .append(Diag.foodCheckouts).append(" checkouts, ").append(Diag.foodPlaced).append(" orders seen");
         if (Diag.redditScans > 0) s.append("\nReddit check: ").append(Diag.redditScans).append(" looks, ")
                 .append(Diag.redditPages).append(" community pages, ").append(Diag.redditClosed).append(" closed, ")
                 .append(Diag.redditSearches).append(" searches stopped");

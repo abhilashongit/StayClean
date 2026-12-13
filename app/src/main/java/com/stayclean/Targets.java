@@ -28,14 +28,8 @@ public final class Targets {
             "com.opera.browser", "com.duckduckgo.mobile.android", "com.vivaldi.browser"));
 
     /** Address-bar view ids to try, as resource-id suffixes after "<package>:id/". */
-    public static final String[] URL_BAR_IDS = {"url_bar", "location_bar_edit_text", "mozac_browser_toolbar_url_view", "url_bar_title"};
-
-    /** What the accessibility service listens to by day: only these packages. */
-    public static String[] dayFilter() {
-        Set<String> all = new java.util.TreeSet<>();
-        all.addAll(BLOCKED_APPS); all.addAll(SOCIAL_NIGHT); all.addAll(BROWSERS); all.add(RedditGuard.APP);
-        return all.toArray(new String[0]);
-    }
+    public static final String[] URL_BAR_IDS = {"url_bar", "location_bar_edit_text", "mozac_browser_toolbar_url_view", "url_bar_title",
+            "url_edit", "url_field", "address_bar", "address_bar_text", "omnibarTextInput", "search_src_text"};
 
     public static boolean isSocialApp(String pkg) { return pkg != null && SOCIAL_NIGHT.contains(pkg); }
     public static boolean isInstagram(String pkg) { return INSTAGRAM.equals(pkg); }

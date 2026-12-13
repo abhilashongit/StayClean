@@ -41,7 +41,7 @@ public final class BankGuard {
     private static final String[] TOKENS = {"bank", "upi", "axis", "hdfc", "icici", "sbi.", "kotak", "yesbank",
             "idfc", "canara", "unionbank", "indusind", "federalbank", "rblbank", "paytm", "phonepe", "bhim",
             "mobikwik", "freecharge", "supermoney", "super.payments", "payzapp", "yono", "imobile", "pockets",
-            "jupiter", "fampay", "navi", "groww", "zerodha", "upstox", "npci"};
+            "jupiter", "fampay", "groww", "zerodha", "upstox", "npci"};
 
     /** Never pause for these, even if a token would otherwise match. */
     static boolean excludedByName(String pkg, String ownPkg) {
@@ -64,7 +64,8 @@ public final class BankGuard {
         if (excludedByName(pkg, c.getPackageName())) return false;
         Boolean hit = cache.get(pkg);
         if (hit != null) return hit;
-        boolean b = nameLooksLikeBank(pkg);
+        // A listed bank is a bank. Anything else that opens web pages is a browser, whatever its name says.
+        boolean b = KNOWN.contains(pkg) || (!Apps.isBrowser(c, pkg) && nameLooksLikeBank(pkg));
         cache.put(pkg, b);
         return b;
     }

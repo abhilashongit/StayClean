@@ -145,7 +145,8 @@ final class Util {
     static void applyPhase(Context c) {
         Context app = c.getApplicationContext();
         Schedule.Phase p = phaseNow(app);
-        if (p == Schedule.Phase.ACTIVE) startWatchdog(app); else stopWatchdog(app);
+        if (p == Schedule.Phase.ACTIVE || BankGuard.isPaused(app) || GuardGap.open(app)) startWatchdog(app);
+        else stopWatchdog(app);
         GuardService g = GuardService.instance;
         if (g != null) g.applyPhase(p);
         if (p != Schedule.Phase.DAY) syncIfStale(app);

@@ -11,7 +11,7 @@ Stay Clean is a plain Java app with no third-party libraries. The logic that dec
 | **Schedule** | Phase maths in IST: ACTIVE, TAMPER, DAY. |
 | **TrustedClock** | Network-time anchor (HEAD to Google/Cloudflare, `Date` header) combined with the boot clock. |
 | **Targets** | Package names of watched apps and browsers; the decision table. |
-| **Adult** | Host-only matcher: tokens, prefixes and TLDs. Ignores search queries. Avoids lookalikes such as *essex* or *analysis*. |
+| **Adult** | A bundled list of domain fingerprints, host name rules, explicit search words, and page wording (age gates, tube-site menus). |
 | **TabClose / Closer** | Finds the right control in Chrome's UI and closes the tab, in layers. |
 | **UsageMeter** | Instagram's 5-minutes-per-30 counter, saved across restarts. |
 | **Phrases** | Shuffle-bag of 25 food lines and 14 social lines. |
@@ -63,8 +63,9 @@ Blocking is the **OR** of the system clock and the trusted clock: if either says
 Be realistic. This is a deterrent, not a security boundary.
 
 - Safe Mode, `adb`, or a factory reset can remove it.
-- By day you can switch off Accessibility or Device Admin. That is deliberate, so the app cannot lock you out of your own phone.
+- By day you can switch off Accessibility or Device Admin. After a minute without Accessibility the phone is covered except calls, messages, banks and Settings, so removal stays possible from Settings.
+- The order count is read from the words on screen. A redesign of Swiggy or Zomato, or another food app, can slip past it.
 - Browser interfaces change. The closer has fallbacks, but a future Chrome update may need a patch. Reports welcome.
-- The adult filter is a name-based heuristic, not a content scanner. It will miss some sites and, rarely, flag a harmless one.
-- Only listed browsers are watched (see `Targets.java`).
+- The adult filter uses a domain list, name rules and page wording. It will still miss some sites and, rarely, flag a harmless one.
+- Any app that opens web links is treated as a browser. In-app browsers inside other apps are not watched.
 - Android and manufacturer battery managers can kill background services. Set battery to *Unrestricted* and, on aggressive skins, enable autostart for Stay Clean.

@@ -40,6 +40,10 @@ public class GuardService extends AccessibilityService {
     private int igSamples;
     private String lastUrl;
     private long fastUntil;        // browsers: poll quickly until this time, then relax
+    private boolean urlFocused;    // the address bar is being typed in
+    private String foodBrowser;    // the browser currently showing Swiggy or Zomato
+    private int gateBacks;         // times "Go back" did not leave the checkout
+    private static final long FOOD_POLL_MS = 600, FOOD_GATED_POLL_MS = 300;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -70,21 +74,29 @@ public class GuardService extends AccessibilityService {
             else registerReceiver(screenRx, f);
             rxOn = true;
         } catch (Throwable ignored) {}
-        if (BankGuard.isPaused(this)) { BankGuard.clearPaused(this); WatchdogService.cancelResume(this); }
+        GuardGap.arm(this);
+        GuardGap.close(this);
+        if (BankGuard.isPaused(this)) BankGuard.clearPaused(this);
+        WatchdogService.cancelResume(this);
+        new Thread(new Runnable() { @Override public void run() {
+            try { AdultList.load(getResources().openRawResource(R.raw.adult18)); } catch (Throwable ignored) {}
+        } }, "adult-list").start();
+        Orders.settle(this);
         Util.applyPhase(this);
     }
 
-    /** DAY: listen only to the watched apps. Otherwise: every window change (needed for the Settings lock). */
+    /** Every app's window changes (so no browser slips by), taps and notifications (to count food orders). */
     void applyPhase(Schedule.Phase p) {
         if (p != applied) {
             try {
                 AccessibilityServiceInfo i = getServiceInfo();
                 if (i != null) {
-                    i.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+                    i.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                            | AccessibilityEvent.TYPE_VIEW_CLICKED | AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED;
                     i.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
                             | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
                             | AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
-                    i.packageNames = (p == Schedule.Phase.DAY && !BankGuard.enabled(this)) ? Targets.dayFilter() : null;
+                    i.packageNames = null;
                     setServiceInfo(i);
                 }
                 applied = p;
@@ -103,6 +115,13 @@ public class GuardService extends AccessibilityService {
     private void pauseForBank(String pkg) {
         if (BankGuard.isPaused(this)) { disableSelf(); return; }
         BankGuard.markPaused(this, pkg);
+        GuardGap.close(this);
+        String from = lastPkg;
+        if (Targets.isBlockedApp(from)) {                        // paying for an order: let the result show
+            Orders.onBankHandoff(this);
+            if (Orders.pending(this)) GuardGap.setHandoff(this, from);
+        }
+        hideGate();
         Diag.bankPauses++;
         Diag.lastAction = "Stepped aside for a bank app";
         try {
@@ -116,13 +135,27 @@ public class GuardService extends AccessibilityService {
         if (e == null || e.getPackageName() == null) return;
         String pkg = e.getPackageName().toString();
         if (pkg.equals(getPackageName())) return;
+        if (e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            if (Targets.isBlockedApp(pkg)) Orders.onNotification(this, notificationLines(e));
+            return;
+        }
+        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (Targets.isBlockedApp(pkg) || pkg.equals(foodBrowser)) {   // never a pay button on some other site
+                if (tappedPay(e)) Orders.onPayTap(this);
+                if (Targets.isBlockedApp(pkg)) kick();
+            }
+            return;
+        }
         if (BankGuard.enabled(this) && BankGuard.isBank(this, pkg)) { pauseForBank(pkg); return; }
-        lastPkg = pkg;
+        boolean passing = Apps.isTransient(this, pkg);
+        if (!passing) lastPkg = pkg;                             // keyboards and shades must not make us look away
 
         if (Targets.isBlockedApp(pkg)) {                         // fastest path: no IPC, cover now
             if (Util.blockedNow(this)) {
                 if (applied != Schedule.Phase.ACTIVE) Util.applyPhase(this);   // self-heal if an alarm was missed
                 enforce(pkg, null);
+            } else {
+                kick();                                          // daytime: watch for a checkout or a placed order
             }
             return;
         }
@@ -132,10 +165,12 @@ public class GuardService extends AccessibilityService {
             enforce(pkg, Phrases.SOCIAL.next());
             return;
         }
-        if (Targets.isBrowser(pkg) || RedditGuard.isRedditApp(pkg)) {
+        if (!passing && (Apps.isBrowser(this, pkg) || Apps.GOOGLE_APP.equals(pkg) || RedditGuard.isRedditApp(pkg)
+                || Targets.isBlockedApp(pkg))) {
             fastUntil = android.os.SystemClock.uptimeMillis() + BROWSER_FAST_MS; kick(); return;
         }
         if (Social.ofApp(pkg) != null) { kick(); return; }
+        if (!passing) hideGate();
         if (Targets.isTamperHost(pkg) && Util.tamperLockNow(this)) {
             kick();                                   // check now, then keep checking while on this page
             h.removeCallbacks(oneShot);
@@ -143,30 +178,56 @@ public class GuardService extends AccessibilityService {
         }
     }
 
+    private boolean watched(String p, boolean tamper) {
+        if (p == null) return false;
+        return Social.ofApp(p) != null || Apps.isBrowser(this, p) || Apps.GOOGLE_APP.equals(p) || RedditGuard.isRedditApp(p)
+                || Targets.isBlockedApp(p) || (tamper && Targets.isTamperHost(p));
+    }
+
+    /** The app window itself, even when one of our own overlays or a keyboard is the "active" window. */
+    private AccessibilityNodeInfo appRoot() {
+        AccessibilityNodeInfo a = getRootInActiveWindow();
+        String p = a != null && a.getPackageName() != null ? a.getPackageName().toString() : null;
+        if (p != null && !p.equals(getPackageName()) && !Apps.isTransient(this, p)) return a;
+        try {
+            List<android.view.accessibility.AccessibilityWindowInfo> ws = getWindows();
+            if (ws != null) for (android.view.accessibility.AccessibilityWindowInfo w : ws) {
+                if (w.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null || r.getPackageName() == null) continue;
+                String q = r.getPackageName().toString();
+                if (!q.equals(getPackageName()) && !Apps.isTransient(this, q)) return r;   // topmost first
+            }
+        } catch (Throwable ignored) {}
+        return a;
+    }
+
     /** Returns ms until the next check, or -1 when nothing needs watching. */
     private long tickOnce() {
         String lp = lastPkg;
         boolean blocked = Util.blockedNow(this), tamper = Util.tamperLockNow(this), social = Util.socialNightNow(this);
-        boolean watch = blocked || social || meterSvc != null || Social.ofApp(lp) != null || Targets.isBrowser(lp) || RedditGuard.isRedditApp(lp)
-                || (tamper && Targets.isTamperHost(lp));
-        if (!watch) return -1;
-        long idle = (blocked || social) ? NIGHT_IDLE_MS : -1;
 
         // Screen off: stop entirely. The SCREEN_ON / USER_PRESENT receiver wakes us the moment it matters.
-        if (!interactive()) { endMeterSession(); Emergency.idle(this); return -1; }
-        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (!interactive()) { endMeterSession(); Emergency.idle(this); hideGate(); return -1; }
+        AccessibilityNodeInfo root = appRoot();
         String pkg = (root != null && root.getPackageName() != null) ? root.getPackageName().toString() : null;
-        if (pkg == null || pkg.equals(getPackageName())) {
-            if (Targets.isBrowser(lp)) return BROWSER_FAST_POLL_MS;   // keep polling through transient empty screens
+        boolean tamperHere = tamper && pkg != null && Targets.isTamperHost(pkg);
+        boolean away = pkg == null || pkg.equals(getPackageName()) || (Apps.isTransient(this, pkg) && !tamperHere);
+        long idle = (blocked || social) ? NIGHT_IDLE_MS : -1;
+        if (!(blocked || social || meterSvc != null || watched(lp, tamper) || (!away && watched(pkg, tamper)))) return -1;
+        if (away) {                                                    // keep looking through transient screens
+            if (lp != null && Apps.isBrowser(this, lp)) return BROWSER_FAST_POLL_MS;
             if (RedditGuard.isRedditApp(lp)) return REDDIT_SLOW_POLL_MS;
+            if (Targets.isBlockedApp(lp)) return FOOD_POLL_MS;
             return meterSvc != null ? IG_POLL_MS : idle;
         }
-        lastPkg = pkg;
-        if (meterSvc != null && !Targets.isBrowser(pkg) && Social.ofApp(pkg) != meterSvc) endMeterSession();
+        if (!Apps.isTransient(this, pkg)) lastPkg = pkg;
+        if (meterSvc != null && !Apps.isBrowser(this, pkg) && Social.ofApp(pkg) != meterSvc) endMeterSession();
         boolean busy = Overlay.busy();
+        if (!Targets.isBlockedApp(pkg) && !Apps.isBrowser(this, pkg)) hideGate();
 
         if (blocked && Targets.isBlockedApp(pkg)) { if (!busy) enforce(pkg, null); return NIGHT_IDLE_MS; }
-        boolean socialWeb = Targets.isBrowser(pkg);
+        boolean socialWeb = Apps.isBrowser(this, pkg);
         if (social && !Targets.isSocialApp(pkg) && !socialWeb) Emergency.idle(this);
         if (social && Targets.isSocialApp(pkg)) {
             if (Emergency.allowsNow(this)) {
@@ -187,7 +248,10 @@ public class GuardService extends AccessibilityService {
             return wait;
         }
 
-        if (Targets.isBrowser(pkg)) {
+        if (Targets.isBlockedApp(pkg)) return orderTick(root);
+
+        if (Apps.isBrowser(this, pkg) || Apps.GOOGLE_APP.equals(pkg)) {
+            urlFocused = false;
             String url = readUrl(root, pkg);
             Diag.onBrowserRead(pkg, url != null);
             long up = android.os.SystemClock.uptimeMillis();
@@ -197,6 +261,9 @@ public class GuardService extends AccessibilityService {
             if (url != null && meterSvc != null && web != meterSvc) endMeterSession();   // left the site (or switched)
             if (social && url != null && web == null) Emergency.idle(this);
             if (!busy && Adult.isAdult(url)) closeAdult(pkg, Adult.hostOf(url));
+            else if (!busy && ((!urlFocused && Adult.isAdultSearch(url)) || adultPage(root))) {
+                Diag.lastAction = "Adult page closed"; closeAdult(pkg, Adult.hostOf(url));
+            }
             else if (!busy && redditUrlBlocked(url)) closeAdult(pkg, Adult.hostOf(url));
             else if (web != null && !busy) {
                 // instagram.com / x.com: closed at night, and timed into the same allowance as the app by day
@@ -212,6 +279,9 @@ public class GuardService extends AccessibilityService {
                 return Math.min(poll, wait);
             }
             // Fast right after the page or tab changes, relaxed while you read one page.
+            foodBrowser = foodSite(url) ? pkg : null;
+            if (foodBrowser != null) return orderTick(root);
+            hideGate();
             return poll;
         }
 
@@ -228,6 +298,98 @@ public class GuardService extends AccessibilityService {
             return 1000;
         }
         return idle;
+    }
+
+    // ---------- food orders: count what gets placed, and hold the checkout once the week is full ----------
+    private static boolean foodSite(String url) {
+        String h = Adult.hostOf(url);
+        return h != null && (h.equals("swiggy.com") || h.endsWith(".swiggy.com")
+                || h.equals("zomato.com") || h.endsWith(".zomato.com"));
+    }
+
+    private long orderTick(AccessibilityNodeInfo root) {
+        List<CharSequence> lines = screenLines(root, 400);
+        OrderScreen.Step step = OrderScreen.classify(lines);
+        Diag.food(step);
+        Orders.onScreen(this, step);
+        OrderRules.Verdict v = Orders.verdict(this);
+        boolean full = v == OrderRules.Verdict.NEEDS_REASON || v == OrderRules.Verdict.BLOCKED;
+        if (step == OrderScreen.Step.CHECKOUT && full) {
+            OrderGate.show(this, v, new Runnable() { @Override public void run() {
+                // Back leaves the checkout and keeps the app usable; if that does not work, go Home.
+                performGlobalAction(++gateBacks > 1 ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+                h.postDelayed(oneShot, 500);
+            } });
+        } else {
+            if (step != OrderScreen.Step.CHECKOUT) gateBacks = 0;
+            hideGate();
+        }
+        return full ? FOOD_GATED_POLL_MS : FOOD_POLL_MS;
+    }
+
+    private void hideGate() { OrderGate.hide(); }
+
+    /** The words on screen right now (visible nodes only, bounded). */
+    private static List<CharSequence> screenLines(AccessibilityNodeInfo root, int budget) {
+        final List<CharSequence> out = new ArrayList<>();
+        if (root == null) return out;
+        try {
+            walk(root, budget, new Predicate<AccessibilityNodeInfo>() {
+                public boolean test(AccessibilityNodeInfo n) {
+                    if (!n.isVisibleToUser()) return false;
+                    CharSequence t = n.getText(), d = n.getContentDescription();
+                    if (t != null && t.length() > 0) out.add(t);
+                    if (d != null && d.length() > 0 && (t == null || !d.toString().contentEquals(t))) out.add(d);
+                    return false;
+                }
+            });
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
+    /** What the page itself says: an age gate, tube-site wording, or an adult search typed into a search box. */
+    private boolean adultPage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        final Adult.Page page = new Adult.Page();
+        final boolean[] search = {false};
+        try {
+            walk(root, 220, new Predicate<AccessibilityNodeInfo>() {
+                public boolean test(AccessibilityNodeInfo n) {
+                    if (!n.isVisibleToUser()) return false;
+                    CharSequence t = n.getText();
+                    if (n.isEditable()) {
+                        if (!n.isFocused() && Adult.isAdultSearch(t)) search[0] = true;
+                        return false;
+                    }
+                    page.add(t);
+                    page.add(n.getContentDescription());
+                    return search[0];
+                }
+            });
+        } catch (Throwable ignored) {}
+        return search[0] || page.adult();
+    }
+
+    private static List<CharSequence> notificationLines(AccessibilityEvent e) {
+        List<CharSequence> out = new ArrayList<>(e.getText());
+        try {
+            if (e.getParcelableData() instanceof android.app.Notification) {
+                android.os.Bundle b = ((android.app.Notification) e.getParcelableData()).extras;
+                CharSequence title = b.getCharSequence(android.app.Notification.EXTRA_TITLE);
+                CharSequence text = b.getCharSequence(android.app.Notification.EXTRA_TEXT);
+                if (title != null) out.add(title);
+                if (text != null) out.add(text);
+            }
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
+    private boolean tappedPay(AccessibilityEvent e) {
+        for (CharSequence t : e.getText()) if (OrderScreen.isPayButton(t)) return true;
+        if (OrderScreen.isPayButton(e.getContentDescription())) return true;
+        try { for (CharSequence t : screenLines(e.getSource(), 12)) if (OrderScreen.isPayButton(t)) return true; }
+        catch (Throwable ignored) {}
+        return false;
     }
 
     /** One foreground sample for svc. Returns ms until the next sample, or -1 when its time is used up. */
@@ -366,9 +528,11 @@ public class GuardService extends AccessibilityService {
         try {
             AccessibilityNodeInfo r = getRootInActiveWindow();
             String p = (r != null && r.getPackageName() != null) ? r.getPackageName().toString() : null;
-            if (p == null || !Targets.isBrowser(p)) return false;
+            if (p == null || !(Apps.isBrowser(this, p) || Apps.GOOGLE_APP.equals(p))) return false;
+            urlFocused = false;
             String u = readUrl(r, p);
-            return Adult.isAdult(u) || redditUrlBlocked(u) || socialUrlBlocked(u);
+            return Adult.isAdult(u) || (!urlFocused && Adult.isAdultSearch(u)) || adultPage(r)
+                    || redditUrlBlocked(u) || socialUrlBlocked(u);
         } catch (Throwable t) { return false; }
     }
 
@@ -539,12 +703,15 @@ public class GuardService extends AccessibilityService {
     }
 
     /** The address bar text: known ids first (Chrome answers on the first), then a bounded scan near the top of the screen. */
-    private static String readUrl(AccessibilityNodeInfo root, String pkg) {
+    private String readUrl(AccessibilityNodeInfo root, String pkg) {
         if (root == null) return null;
         for (String id : Targets.URL_BAR_IDS) {
             try {
                 List<AccessibilityNodeInfo> l = root.findAccessibilityNodeInfosByViewId(pkg + ":id/" + id);
-                if (l != null && !l.isEmpty() && l.get(0).getText() != null) return l.get(0).getText().toString();
+                if (l != null && !l.isEmpty() && l.get(0).getText() != null) {
+                    urlFocused = l.get(0).isFocused();
+                    return l.get(0).getText().toString();
+                }
             } catch (Throwable ignored) {}
         }
         final String[] found = {null};
@@ -557,7 +724,7 @@ public class GuardService extends AccessibilityService {
                     boolean urlish = vid != null && vid.toLowerCase(java.util.Locale.ROOT).contains("url");
                     boolean edit = "android.widget.EditText".contentEquals(n.getClassName() == null ? "" : n.getClassName())
                             && Adult.hostOf(t) != null;
-                    if (urlish || edit) { found[0] = t.toString(); return true; }
+                    if (urlish || edit) { found[0] = t.toString(); urlFocused = n.isFocused(); return true; }
                     return false;
                 }
             });
@@ -605,11 +772,13 @@ public class GuardService extends AccessibilityService {
         instance = null;
         endMeterSession();
         h.removeCallbacksAndMessages(null);
+        hideGate();
         if (rxOn) { try { unregisterReceiver(screenRx); } catch (Throwable ignored) {} rxOn = false; }
     }
 
     @Override public boolean onUnbind(Intent intent) {
         shutDown();
+        if (GuardGap.armed(this)) Util.startWatchdog(getApplicationContext());
         WatchdogService.poke();                       // the backup takes over at once
         Util.armAlarm(this, 3000);
         return super.onUnbind(intent);

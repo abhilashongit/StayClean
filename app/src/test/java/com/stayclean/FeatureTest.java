@@ -25,7 +25,7 @@ public class FeatureTest {
         String[] good = {
                 "google.com", "https://www.google.com/search?q=porn", "essex.ac.uk", "sussex.ac.uk", "middlesex.edu",
                 "analysis.com", "scunthorpe.co.uk", "bbc.com/news/sex-education", "en.wikipedia.org/wiki/Sex", "swiggy.com",
-                "zomato.com", "instagram.com", "x.com", "github.com", "corn.com", "popcorn.com", "sporting.in", "coxxx.org",
+                "zomato.com", "instagram.com", "x.com", "github.com", "corn.com", "popcorn.com", "sporting.in", "coxxxford-farm.org",   // letters only; "coxxx.org" itself is on the public list since 1.9.5
                 "localhost", "192.168.0.1", "", "  ", "a", "stay clean", "porn site", "how to stop watching porn",
                 "pornography problems help", "https://example.com/p?x=sex#xxx", "unsex.org", "excel.microsoft.com",
                 "chrome://newtab", "about:blank", null};
@@ -47,12 +47,11 @@ public class FeatureTest {
         assertFalse(Targets.isKillable("com.android.settings") || Targets.isKillable("com.stayclean.guard"));
     }
 
-    @Test public void manifest_xml_filter_matches_the_code_filter() throws Exception {
+    @Test public void every_app_is_watched_so_no_browser_slips_by() throws Exception {
         String xml = new String(Files.readAllBytes(Paths.get("src/main/res/xml/guard_service.xml")));
-        Matcher m = Pattern.compile("android:packageNames=\"([^\"]+)\"").matcher(xml);
-        assertTrue(m.find());
-        assertEquals(new TreeSet<>(Arrays.asList(m.group(1).split(","))), new TreeSet<>(Arrays.asList(Targets.dayFilter())));
+        assertFalse(xml.contains("packageNames"));
         assertTrue(xml.contains("typeWindowStateChanged"));
+        assertTrue(xml.contains("typeViewClicked") && xml.contains("typeNotificationStateChanged"));
     }
 
     // ================= night lock: Instagram + X =================

@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.WindowManager;
 
@@ -40,7 +41,7 @@ public class WatchdogService extends Service {
     /** Cancel the "switch me back on" prompt (the guard is alive again). */
     static void cancelResume(Context c) {
         try { ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).cancel(N_RESUME); } catch (Throwable ignored) {}
-        try { new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() { ResumeCard.hide(); } }); } catch (Throwable ignored) {}
+        try { new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() { ResumeCard.hide(); LockCover.hide(); } }); } catch (Throwable ignored) {}
     }
 
     /** Check right now (the guard just stopped), without restarting the service. */
@@ -54,14 +55,20 @@ public class WatchdogService extends Service {
             long delay = 10_000;
             try {
                 boolean paused = BankGuard.isPaused(WatchdogService.this);
+                boolean gap = GuardGap.open(WatchdogService.this);          // set up, but accessibility is off
                 Schedule.Phase ph = Util.phaseNow(WatchdogService.this);
-                if (ph != Schedule.Phase.ACTIVE && !paused) { stopSelf(); return; }
+                if (ph != Schedule.Phase.ACTIVE && !paused && !gap) { LockCover.hide(); stopSelf(); return; }
 
                 if (paused) delay = bankWatch();
+                if (gap) delay = Math.min(delay, lockdown());
+                else {
+                    LockCover.hide();
+                    if (Util.accessibilityEnabled(WatchdogService.this)) GuardGap.close(WatchdogService.this);
+                }
 
-                if (ph == Schedule.Phase.ACTIVE && GuardService.alive && !paused) {
+                if (ph == Schedule.Phase.ACTIVE && GuardService.alive && !paused && !gap) {
                     delay = 60_000;                           // primary is healthy: a rare liveness check
-                } else if (ph == Schedule.Phase.ACTIVE && !GuardService.alive
+                } else if (ph == Schedule.Phase.ACTIVE && !GuardService.alive && !LockCover.isShowing()
                         && (Util.blockedNow(WatchdogService.this) || Util.socialNightNow(WatchdogService.this))) {
                     PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
                     if (pm.isInteractive()) { fallback(); delay = Math.min(delay, 800); } else delay = Math.min(delay, 30_000);
@@ -70,6 +77,34 @@ public class WatchdogService extends Service {
             h.postDelayed(this, delay);
         }
     };
+
+    /**
+     * While the guard is off: browsers and guarded apps are covered at once, and after one minute everything
+     * except calls, messages, banks and Settings. Needs usage access and "display over other apps".
+     */
+    private long lockdown() {
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null && !pm.isInteractive()) {
+            GuardGap.start(this);                  // the screen is off: whatever the bank needed is done
+            LockCover.hide();
+            return 4_000;
+        }
+        updateForeground();
+        String cur = fg.current();
+        String handoff = GuardGap.handoff(this);
+        Lockdown.Kind kind = cur == null ? Lockdown.Kind.OWN : Apps.kind(this, cur);
+        for (String p : fg.visible())                       // split screen must not hide a browser
+            if (!p.equals(handoff) && Apps.kind(this, p) == Lockdown.Kind.RISKY) { kind = Lockdown.Kind.RISKY; cur = p; }
+
+        boolean wasRunning = GuardGap.since(this) != 0;
+        if (Lockdown.startsClock(kind)) GuardGap.start(this);
+        long since = GuardGap.since(this), now = SystemClock.elapsedRealtime();
+        boolean cover = Lockdown.cover(kind, since, now, cur != null && cur.equals(handoff));
+        if (cover) LockCover.show(this, since != 0 && now - since >= Lockdown.GRACE_MS);
+        else LockCover.hide();
+        if (!wasRunning && since != 0) { resumeShown = true; remind(!cover); }   // the notification counts the minute down
+        return 500;
+    }
 
     /** While Bank Pass has the guard switched off: notice when you leave the bank app, then prompt to resume. */
     private long bankWatch() {
@@ -96,7 +131,7 @@ public class WatchdogService extends Service {
     /** A fresh, gentle nudge: the notification re-alerts with a new line, and (card) the calm card rises. */
     private void remind(boolean card) {
         lastRemind = System.currentTimeMillis();
-        String text = ResumeCard.line();
+        String text = "Browsers are covered until it is back. Everything else follows after a minute.\n" + ResumeCard.line();
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             NotificationChannel ch = new NotificationChannel(CH_RESUME, "Resume protection", NotificationManager.IMPORTANCE_HIGH);
@@ -106,7 +141,14 @@ public class WatchdogService extends Service {
             nm.createNotificationChannel(ch);
             PendingIntent pi = PendingIntent.getActivity(this, 1, ResumeCard.switchIntent(this),
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            Notification n = new Notification.Builder(this, CH_RESUME)
+            Notification.Builder b = new Notification.Builder(this, CH_RESUME);
+            long since = GuardGap.since(this);
+            long left = since == 0 ? 0 : Lockdown.GRACE_MS - (SystemClock.elapsedRealtime() - since);
+            if (left > 0) {                                   // a live countdown to the full cover
+                b.setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
+                        .setWhen(System.currentTimeMillis() + left);
+            }
+            Notification n = b
                     .setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle("Stay Clean is paused")
                     .setContentText(text)
@@ -119,7 +161,7 @@ public class WatchdogService extends Service {
                     .build();
             nm.notify(N_RESUME, n);
         } catch (Throwable ignored) {}
-        if (card) { try { ResumeCard.show(this, text); } catch (Throwable ignored) {} }
+        if (card && !LockCover.isShowing()) { try { ResumeCard.show(this, text); } catch (Throwable ignored) {} }
     }
 
     @Override public void onCreate() {
@@ -142,7 +184,9 @@ public class WatchdogService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         goForeground();
-        if (Util.phaseNow(this) != Schedule.Phase.ACTIVE && !BankGuard.isPaused(this)) { stopSelf(); return START_NOT_STICKY; }
+        if (Util.phaseNow(this) != Schedule.Phase.ACTIVE && !BankGuard.isPaused(this) && !GuardGap.open(this)) {
+            stopSelf(); return START_NOT_STICKY;
+        }
         h.removeCallbacks(tick);
         h.post(tick);
         return START_STICKY;
@@ -156,7 +200,7 @@ public class WatchdogService extends Service {
         Notification n = new Notification.Builder(this, CH)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("Stay Clean")
-                .setContentText("On duty until 5 am IST")
+                .setContentText(GuardGap.open(this) ? "Covering until Stay Clean is back on" : "On duty until 5 am IST")
                 .setOngoing(true)
                 .setContentIntent(open)
                 .build();
@@ -193,7 +237,7 @@ public class WatchdogService extends Service {
         UsageEvents.Event e = new UsageEvents.Event();
         while (ev != null && ev.hasNextEvent()) {
             ev.getNextEvent(e);
-            fg.onEvent(e.getPackageName(), e.getEventType());
+            fg.onEvent(e.getPackageName(), e.getClassName(), e.getEventType());
         }
         lastQuery = now;
     }
@@ -214,17 +258,18 @@ public class WatchdogService extends Service {
     }
 
     @Override public void onTaskRemoved(Intent rootIntent) {
-        if (Util.phaseNow(this) == Schedule.Phase.ACTIVE) Util.armAlarm(this, 1000);
+        if (Util.phaseNow(this) == Schedule.Phase.ACTIVE || GuardGap.open(this)) Util.armAlarm(this, 1000);
         super.onTaskRemoved(rootIntent);
     }
 
     @Override public void onDestroy() {
         try { if (unlockRx != null) unregisterReceiver(unlockRx); } catch (Throwable ignored) {}
         ResumeCard.hide();
+        LockCover.hide();
         running = false;
         self = null;
         h.removeCallbacks(tick);
-        if (Util.phaseNow(this) == Schedule.Phase.ACTIVE) Util.armAlarm(this, 1500);   // died early: come back
+        if (Util.phaseNow(this) == Schedule.Phase.ACTIVE || GuardGap.open(this)) Util.armAlarm(this, 1500);   // died early: come back
         super.onDestroy();
     }
 

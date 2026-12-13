@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Stay Clean</string>
-    <string name="service_description">Helps you stay on track by closing distracting apps and pages at the times you set. Only reads which app or page is on screen.</string>
+    <string name="service_description">Helps you stay on track: closes distracting apps and adult pages, covers the phone if it is switched off, and keeps your weekly food-order limit. To do that it reads what is on screen, including checkout screens in Swiggy and Zomato. Nothing it reads leaves your phone.</string>
 </resources>

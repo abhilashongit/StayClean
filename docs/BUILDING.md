@@ -11,7 +11,7 @@
 ./gradlew test
 ```
 
-48 JVM tests cover the schedule, clock logic, adult matcher, tab-close labels, meter and regression checks for the accessibility configuration.
+115 JVM tests cover the schedule, order limit, after-bank cover, clock logic, adult matcher, tab-close labels, meter and regression checks for the accessibility configuration.
 
 ## Debug APK
 
