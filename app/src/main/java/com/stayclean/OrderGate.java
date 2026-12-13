@@ -60,36 +60,24 @@ final class OrderGate {
 
     static View build(Context c, OrderRules.Verdict v, OrderRules.State s, final Runnable goBack, Runnable reason) {
         boolean blocked = v == OrderRules.Verdict.BLOCKED;
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_VERTICAL);
-        col.setPadding(Glass.dp(c, 32), Glass.dp(c, 56), Glass.dp(c, 32), Glass.dp(c, 40));
-        col.setClickable(true);
-        Glass.furnish(col);
 
         Glass.Ring ring = new Glass.Ring(c, 6);
         ring.set(1f, Glass.AMBER);
-        col.addView(ring, new LinearLayout.LayoutParams(Glass.dp(c, 72), Glass.dp(c, 72)));
+        ring.setLayoutParams(new LinearLayout.LayoutParams(Glass.dp(c, 64), Glass.dp(c, 64)));
 
         TextView h = Glass.text(c, blocked ? "That’s the week." : "You’ve had your " + s.used + ".",
-                R.font.inter_semibold, 30, Glass.TEXT);
-        h.setLayoutParams(Glass.wrap(c, 28));
-        col.addView(h);
+                R.font.inter_semibold, 24, Glass.TEXT);
+        h.setLayoutParams(Glass.wrap(c, 22));
+        h.setGravity(Gravity.CENTER);
         String body = blocked
                 ? s.used + " orders since Monday. The counter starts fresh next Monday. The rest of the app is still yours."
                 : "One more is possible this week, if there is a real reason for it. Home food still counts as a win.";
-        TextView b = Glass.text(c, body, R.font.inter_regular, 15, Glass.MUTED);
-        b.setLayoutParams(Glass.wrap(c, 12));
-        col.addView(b);
+        TextView b = Glass.text(c, body, R.font.inter_regular, 14, Glass.MUTED);
+        b.setLayoutParams(Glass.wrap(c, 10));
+        b.setGravity(Gravity.CENTER);
 
-        TextView back = Glass.button(c, "Not this time", true, goBack);
-        back.setLayoutParams(Glass.fill(c, 36));
-        col.addView(back);
-        if (!blocked) {
-            TextView why = Glass.button(c, "I have a specific reason", false, reason);
-            why.setLayoutParams(Glass.fill(c, 12));
-            col.addView(why);
-        }
-        return col;
+        TextView why = null;
+        if (!blocked) why = Glass.button(c, "I have a specific reason", false, reason);
+        return RiseView.build(c, new View[]{ring, h, b}, RiseLines.next(RiseLines.Kind.ORDER), "Slide to let it go", why, goBack);
     }
 }

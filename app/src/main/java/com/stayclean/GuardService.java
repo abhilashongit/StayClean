@@ -67,6 +67,7 @@ public class GuardService extends AccessibilityService {
         alive = true;
         instance = this;
         Overlay.prewarm(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+        Rise.after = new Runnable() { @Override public void run() { kick(); } };
         try {
             IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
             f.addAction(Intent.ACTION_USER_PRESENT);
@@ -153,7 +154,7 @@ public class GuardService extends AccessibilityService {
         if (Targets.isBlockedApp(pkg)) {                         // fastest path: no IPC, cover now
             if (Util.blockedNow(this)) {
                 if (applied != Schedule.Phase.ACTIVE) Util.applyPhase(this);   // self-heal if an alarm was missed
-                enforce(pkg, null);
+                enforce(pkg, RiseLines.Kind.FOOD, "Food apps rest until morning.");
             } else {
                 kick();                                          // daytime: watch for a checkout or a placed order
             }
@@ -162,7 +163,7 @@ public class GuardService extends AccessibilityService {
         if (Targets.isSocialApp(pkg) && Util.socialNightNow(this)) {
             if (applied != Schedule.Phase.ACTIVE) Util.applyPhase(this);
             if (Emergency.allowsNow(this)) { kick(); return; }          // emergency access: open, and counting
-            enforce(pkg, Phrases.SOCIAL.next());
+            enforce(pkg, RiseLines.Kind.SOCIAL, "Resting until morning.");
             return;
         }
         if (!passing && (Apps.isBrowser(this, pkg) || Apps.GOOGLE_APP.equals(pkg) || RedditGuard.isRedditApp(pkg)
@@ -226,17 +227,17 @@ public class GuardService extends AccessibilityService {
         boolean busy = Overlay.busy();
         if (!Targets.isBlockedApp(pkg) && !Apps.isBrowser(this, pkg)) hideGate();
 
-        if (blocked && Targets.isBlockedApp(pkg)) { if (!busy) enforce(pkg, null); return NIGHT_IDLE_MS; }
+        if (blocked && Targets.isBlockedApp(pkg)) { if (!busy) enforce(pkg, RiseLines.Kind.FOOD, "Food apps rest until morning."); return NIGHT_IDLE_MS; }
         boolean socialWeb = Apps.isBrowser(this, pkg);
         if (social && !Targets.isSocialApp(pkg) && !socialWeb) Emergency.idle(this);
         if (social && Targets.isSocialApp(pkg)) {
             if (Emergency.allowsNow(this)) {
                 long left = Emergency.sample(this, true);
                 if (left > 0) return Math.min(1_000, left + 50);
-                if (!busy) enforce(pkg, "Emergency time is used up. Rest well.");
+                if (!busy) enforce(pkg, RiseLines.Kind.SOCIAL, "Emergency time is used up.");
                 return NIGHT_IDLE_MS;
             }
-            if (!busy) enforce(pkg, Phrases.SOCIAL.next());
+            if (!busy) enforce(pkg, RiseLines.Kind.SOCIAL, "Resting until morning.");
             return NIGHT_IDLE_MS;
         }
 
@@ -244,7 +245,7 @@ public class GuardService extends AccessibilityService {
         if (app != null) {
             if (busy) return IG_POLL_MS;
             long wait = meterTick(app);
-            if (wait < 0) { enforce(pkg, lockLine(app)); return IG_POLL_MS; }
+            if (wait < 0) { enforce(pkg, RiseLines.Kind.SOCIAL, lockLine(app)); return IG_POLL_MS; }
             return wait;
         }
 
@@ -260,11 +261,11 @@ public class GuardService extends AccessibilityService {
             Social.Svc web = Social.ofUrl(url);
             if (url != null && meterSvc != null && web != meterSvc) endMeterSession();   // left the site (or switched)
             if (social && url != null && web == null) Emergency.idle(this);
-            if (!busy && Adult.isAdult(url)) closeAdult(pkg, Adult.hostOf(url));
+            if (!busy && Adult.isAdult(url)) closeAdult(pkg, Adult.hostOf(url), RiseLines.Kind.ADULT, CLOSED);
             else if (!busy && ((!urlFocused && Adult.isAdultSearch(url)) || adultPage(root))) {
-                Diag.lastAction = "Adult page closed"; closeAdult(pkg, Adult.hostOf(url));
+                Diag.lastAction = "Adult page closed"; closeAdult(pkg, Adult.hostOf(url), RiseLines.Kind.ADULT, CLOSED);
             }
-            else if (!busy && redditUrlBlocked(url)) closeAdult(pkg, Adult.hostOf(url));
+            else if (!busy && redditUrlBlocked(url)) closeAdult(pkg, Adult.hostOf(url), RiseLines.Kind.ADULT, CLOSED);
             else if (web != null && !busy) {
                 // instagram.com / x.com: closed at night, and timed into the same allowance as the app by day
                 if (social) {
@@ -272,10 +273,10 @@ public class GuardService extends AccessibilityService {
                         long left = Emergency.sample(this, true);
                         if (left > 0) return Math.min(poll, left + 50);
                     }
-                    Diag.lastAction = web.label + " website: night lock"; closeAdult(pkg, Adult.hostOf(url)); return poll;
+                    Diag.lastAction = web.label + " website: night lock"; closeAdult(pkg, Adult.hostOf(url), RiseLines.Kind.SOCIAL, "Resting until morning."); return poll;
                 }
                 long wait = meterTick(web);
-                if (wait < 0) { Diag.lastAction = web.label + " website: time used"; closeAdult(pkg, Adult.hostOf(url)); return poll; }
+                if (wait < 0) { Diag.lastAction = web.label + " website: time used"; closeAdult(pkg, Adult.hostOf(url), RiseLines.Kind.SOCIAL, lockLine(web)); return poll; }
                 return Math.min(poll, wait);
             }
             // Fast right after the page or tab changes, relaxed while you read one page.
@@ -294,7 +295,7 @@ public class GuardService extends AccessibilityService {
         if (tamper && Targets.isTamperHost(pkg)) {
             int found = scan(root, new int[]{600}, 0, Targets.isInstaller(pkg));
             if (Targets.decide(pkg, blocked, tamper, (found & HIT_TAMPER) != 0, (found & HIT_UNINSTALL) != 0)
-                    == Targets.Decision.BLOCK && !busy) enforce(pkg, null);
+                    == Targets.Decision.BLOCK && !busy) enforce(pkg, RiseLines.Kind.SETTINGS, "This stays closed while Stay Clean is on duty.");
             return 1000;
         }
         return idle;
@@ -432,10 +433,22 @@ public class GuardService extends AccessibilityService {
     }
 
     // ---------- adult sites: silent. Black screen, close the TAB through Chrome's own UI, then Home, then kill ----------
-    private void closeAdult(final String pkg, final String host) {
+    private static final String CLOSED = "Closed that for you.";
+
+    private void closeAdult(final String pkg, final String host, final RiseLines.Kind kind, final String why) {
         Overlay.cover(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 5000, new Overlay.Work() {
-            @Override public void run(Runnable done) { new Closer(pkg, host, done).next(); }
+            @Override public void run(Runnable done) { new Closer(pkg, host, rising(kind, why, done)).next(); }
         });
+    }
+
+    /** Once the thing is closed, the slide screen goes on top and the black cover lifts beneath it. */
+    private Runnable rising(final RiseLines.Kind kind, final String why, final Runnable lift) {
+        return new Runnable() {
+            @Override public void run() {
+                Rise.show(GuardService.this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, kind, why);
+                lift.run();
+            }
+        };
     }
 
     /** Tries the most precise way first and checks after each: long-press tab button, menu, tab grid, Back. */
@@ -597,7 +610,8 @@ public class GuardService extends AccessibilityService {
         final boolean loop = redditActs.size() >= 3;                          // Back is not getting out: go Home
         if (name.equals(SEARCH)) Diag.redditSearches++; else Diag.redditClosed++;
         Overlay.cover(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, 4000, new Overlay.Work() {
-            @Override public void run(final Runnable done) {
+            @Override public void run(final Runnable lift) {
+                final Runnable done = rising(RiseLines.Kind.ADULT, CLOSED, lift);
                 if (loop) { performGlobalAction(GLOBAL_ACTION_HOME); Diag.lastAction = "Reddit: went home"; h.postDelayed(done, 350); return; }
                 performGlobalAction(GLOBAL_ACTION_BACK);
                 h.postDelayed(new Runnable() { @Override public void run() {
@@ -742,10 +756,10 @@ public class GuardService extends AccessibilityService {
         return pm == null || pm.isInteractive();
     }
 
-    private void enforce(String pkg, String line) {
-        Overlay.show(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, pkg, new Runnable() {
+    private void enforce(String pkg, RiseLines.Kind kind, String why) {
+        Overlay.show(this, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, pkg, kind, why, new Runnable() {
             @Override public void run() { performGlobalAction(GLOBAL_ACTION_HOME); }
-        }, line);
+        });
     }
 
     private static final int HIT_TAMPER = 1, HIT_UNINSTALL = 2;
@@ -773,6 +787,8 @@ public class GuardService extends AccessibilityService {
         endMeterSession();
         h.removeCallbacksAndMessages(null);
         hideGate();
+        Rise.after = null;
+        Rise.hide();
         if (rxOn) { try { unregisterReceiver(screenRx); } catch (Throwable ignored) {} rxOn = false; }
     }
 

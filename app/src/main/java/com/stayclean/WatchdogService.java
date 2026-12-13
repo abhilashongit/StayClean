@@ -220,9 +220,11 @@ public class WatchdogService extends Service {
         if (social && Emergency.allowsNow(this)) { social = Emergency.sample(this, true) <= 0; } else Emergency.idle(this);
         if (!food && !social) return;
         if (e == Targets.Enforcer.FALLBACK_OVERLAY) {
-            Overlay.show(this, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, pkg, new Runnable() {
+            Overlay.show(this, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, pkg,
+                    social ? RiseLines.Kind.SOCIAL : RiseLines.Kind.FOOD,
+                    social ? "Resting until morning." : "Food apps rest until morning.", new Runnable() {
                 @Override public void run() { goHome(); }
-            }, social ? Phrases.SOCIAL.next() : null);
+            });
         } else {
             goHome();
             Overlay.killApp(this, pkg);

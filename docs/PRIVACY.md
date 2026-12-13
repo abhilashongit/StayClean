@@ -7,7 +7,8 @@ Short version: **Stay Clean does not collect, store, or send your data.** There 
 | Permission | Why |
 |---|---|
 | Accessibility service | To close what should be closed and count food orders. Reads the app in front, browser address bars and page text (for the adult filter), Reddit headers, and Swiggy or Zomato screens, taps on pay buttons and their order notifications. |
-| Display over other apps | To show the STAY CLEAN cover, and to cover the phone while the guard is off. |
+| Display over other apps | To show the slide-to-rise screen, and to cover the phone while the guard is off. |
+| Vibrate | The haptic push on the slider. |
 | Usage access | Backup detection of the foreground app if Accessibility stops. |
 | Device admin | Makes uninstalling a deliberate step. |
 | Foreground service, notifications | Keeps the guard alive and visible. |

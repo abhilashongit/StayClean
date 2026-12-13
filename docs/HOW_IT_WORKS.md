@@ -39,12 +39,12 @@ Exact alarms wake the service at phase boundaries, and a boot or time-change rec
 1. A watched app comes to the foreground.
 2. The decision table says "block".
 3. A black overlay covers the screen at once (a single-flight gate prevents stacking).
-4. **STAY CLEAN** fades in with one line from the shuffle-bag.
-5. The app is sent Home and its background process is killed.
+4. The app is sent Home and its background process is killed, behind the cover.
+5. **Slide to rise** waits on top: a line, a weighted slider with growing haptics, then gold light and a second line. It steps aside for calls and when the screen turns off.
 
 ## The adult filter
 
-For supported browsers the guard reads the address bar (view-ids are reported via `flagReportViewIds`) and a fallback scan of visible text. Only the **host** is examined. If it matches, a black cover goes up silently and `Closer` tries, in order:
+For supported browsers the guard reads the address bar (view-ids are reported via `flagReportViewIds`) and a fallback scan of visible text. Only the **host** is examined. If it matches, a black cover goes up silently, the slider screen follows once the tab is shut, and `Closer` tries, in order:
 
 1. Long-press the tab-switcher button → **Close tab**
 2. ⋮ menu → **Close tab**

@@ -10,7 +10,7 @@
 
 <p align="center">
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-000?logo=android&logoColor=white">
-  <img alt="Version 1.9.5" src="https://img.shields.io/badge/version-1.9.5-000">
+  <img alt="Version 1.9.6" src="https://img.shields.io/badge/version-1.9.6-000">
   <a href="https://github.com/abhilashongit/StayClean/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/abhilashongit/StayClean/total?label=downloads&color=000&labelColor=000"></a>
   <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-000">
   <img alt="No tracking" src="https://img.shields.io/badge/tracking-none-000">
@@ -23,7 +23,7 @@
 
 **Stay Clean** is a small, calm Android app for the hours when willpower is lowest. It shuts a few doors at night and keeps them shut, without lectures, ads or accounts.
 
-When you open a blocked app, the screen fades to black, says **STAY CLEAN**, adds one kind line, and sends you home.
+When something gets stopped, the app is closed at once and one line waits above a slider: **Slide to rise**. Push through its weight, gold light brushes up the edges of the screen, and the line turns into a kinder one that stays.
 
 <p align="center"><img src="assets/screens.png" alt="Block screen, app home and silent tab close (illustrations)" width="92%"></p>
 <p align="center"><sub>Illustrations of the three moments, drawn from the app's real wording. Your phone may look slightly different.</sub></p>
@@ -45,7 +45,7 @@ When you open a blocked app, the screen fades to black, says **STAY CLEAN**, add
 | 🔋 | **Easy on battery** | Sleeps through the day, wakes before the night window. |
 | 🔒 | **Hard to undo on a whim** | Uninstall needs Device Admin removed first. This app's settings pages stay shut from 11 pm to 6 am. |
 
-Every line under STAY CLEAN is drawn from a shuffled bag of 39 short, kind phrases, so you do not see the same one twice in a row.
+The lines come in pairs, one to push with and one for afterwards, drawn from a shuffled bag so none repeats until the rest have had a turn. A ringing call or the screen going off takes the slider away at once.
 
 ## A day in IST
 
@@ -55,7 +55,7 @@ Times are fixed to **India Standard Time (UTC+5:30)**. Stay Clean also checks a 
 
 ## Install on Android (2 minutes)
 
-1. On your phone, open the **[latest release](https://github.com/abhilashongit/StayClean/releases/latest)** and download **`stay-clean-v1.9.5.apk`**. Already on an older version? Install it over the top. Your settings stay, and updates are never blocked (on v1.4 or older, update between 6 am and 11 pm IST).
+1. On your phone, open the **[latest release](https://github.com/abhilashongit/StayClean/releases/latest)** and download **`stay-clean-v1.9.6.apk`**. Already on an older version? Install it over the top. Your settings stay, and updates are never blocked (on v1.4 or older, update between 6 am and 11 pm IST).
 2. Open the file. If Android asks, allow your browser to *install unknown apps*.
 3. If **Play Protect** warns you, tap **More details → Install anyway**. This is normal for apps outside the Play Store that use Accessibility ([why](docs/INSTALL.md#why-play-protect-warns)).
 4. Open **Stay Clean** and finish the six **PROTECTION** switches, top to bottom. Do **Guard** last.
